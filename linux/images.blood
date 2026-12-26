@@ -22,6 +22,7 @@ priv struct Picture {
     lazy:bool=false
     playing:bool=false
     due:u64=0
+    presented:u64=0
     image:ui.ImageId=ui.ImageId.none()
     w:u64=0
     h:u64=0
@@ -39,6 +40,10 @@ priv struct LinuxPictures {
     zoom:str=""
     copy_hint:str=""
     wake:u64=0
+    offset:f32=0.0
+    moved:u64=0
+    slow_until:u64=0
+    pixels:Vec<u8> =[]
     items:Vec<Picture> =[]
     cancelled:Vec<u64> =[]
 }
@@ -152,6 +157,17 @@ priv fn picture_visibility(mut p:LinuxPictures,scene:ui.Scene<Action>,tab:u64,de
     }
 }
 
+// Keep normal playback on fast displays. When scrolling is already missing
+// frames, give input priority over repeated uploads of the same animation.
+priv fn picture_motion(mut p:LinuxPictures,offset:f32,now:u64) {
+    if offset==p.offset {return}
+    if p.moved!=0 && now>p.moved+25000000 && now<p.moved+150000000 {
+        p.slow_until=now+120000000
+    }
+    p.offset=offset
+    p.moved=now
+}
+
 priv fn update_pictures(mut s:Linux,mut win:ui.Window,now:u64) -> bool needs {PictureHost,ui.WindowHost,std.sys.Fs} {
     let auto_load=s.settings.prefs.remote_images
     let layout=false
@@ -163,7 +179,11 @@ priv fn update_pictures(mut s:Linux,mut win:ui.Window,now:u64) -> bool needs {Pi
     let show=s.syntax.menu.open || ((s.mode!="write" || s.picture_pane) && !s.syntax.blocks.is_empty())
     let redraw=update_badges(mut s.pictures.badges,show,s.syntax.rows,mut win) || layout
     s.pictures.wake=0
-    if s.pictures.items.is_empty() && s.pictures.cancelled.is_empty() {return redraw}
+    if s.pictures.items.is_empty() && s.pictures.cancelled.is_empty() {
+        if !s.pictures.pixels.is_empty() {s.pictures.pixels=[]}
+        return redraw
+    }
+    picture_motion(mut s.pictures,if s.mode=="visual" {s.visual.scroll} else {s.panes.shown},now)
     let size:Vec<u64> =[0,0,0,0]
     let i=s.pictures.cancelled.len()
     while i>0 {
@@ -194,8 +214,12 @@ priv fn update_pictures(mut s:Linux,mut win:ui.Window,now:u64) -> bool needs {Pi
         if item.lazy && !item.visible {continue}
         if item.playing && item.due!=0 {
             if !item.visible {continue}
-            if now<item.due {
-                if s.pictures.wake==0 || item.due<s.pictures.wake {s.pictures.wake=item.due}
+            let due=item.due
+            if s.pictures.zoom.is_empty() && now<s.pictures.slow_until {
+                due=std.num.max(due,std.num.min(s.pictures.slow_until,item.presented+160000000))
+            }
+            if now<due {
+                if s.pictures.wake==0 || due<s.pictures.wake {s.pictures.wake=due}
                 continue
             }
             PictureHost.advance(item.job)
@@ -230,7 +254,10 @@ priv fn update_pictures(mut s:Linux,mut win:ui.Window,now:u64) -> bool needs {Pi
         }
         let bytes=size[0]*size[1]*4
         let keep=bytes>0 && (!item.image.is_none() || used+bytes<=96*1024*1024)
-        let rgba:Vec<u8> =Vec.filled(if keep {bytes} else {0},0)
+        // The window copies pixels on upload. Reuse one bounded transfer
+        // buffer across animated frames instead of zeroing megabytes per tick.
+        let count=if keep {bytes} else {0u64}
+        if count>s.pictures.pixels.len() {s.pictures.pixels=Vec.filled(count,0u8)}
         // Restrict export to images actually loaded in this tab. Retaining
         // their compressed bytes avoids rereading changed files or fetching
         // remote resources a second time. No disk cache or extra RGBA copy.
@@ -241,20 +268,20 @@ priv fn update_pictures(mut s:Linux,mut win:ui.Window,now:u64) -> bool needs {Pi
         }
         if !item.playing {pending-=1}
         if keep && size[3]!=0 {
-            PictureHost.frame(item.job,mut rgba)
+            PictureHost.frame(item.job,mut s.pictures.pixels.slice_mut(0,count))
             item.playing=true
             item.lazy=!item.remote || !item.compressed.is_empty()
             item.due=now+size[3]*1000000
+            item.presented=now
             if s.pictures.wake==0 || item.due<s.pictures.wake {s.pictures.wake=item.due}
         } else {
-            PictureHost.take(item.job,mut rgba)
+            PictureHost.take(item.job,mut s.pictures.pixels.slice_mut(0,count))
             item.playing=false
             item.job=0
         }
         if keep {
             let first=item.image.is_none()
-            let texture=if first {win.upload_image(rgba,size[0],size[1])}
-                else {win.replace_image(item.image,rgba,size[0],size[1])}
+            let texture=win.replace_image(item.image,s.pictures.pixels[0..count],size[0],size[1])
             if !texture.is_none() {
                 if first {used+=bytes}
                 if item.w!=size[0] || item.h!=size[1] {layout=true}
@@ -271,6 +298,11 @@ priv fn update_pictures(mut s:Linux,mut win:ui.Window,now:u64) -> bool needs {Pi
             item.due=0
         }
         redraw=true
+    }
+    if !s.pictures.pixels.is_empty() {
+        let retain=false
+        for item in s.pictures.items {if item.playing && item.visible {retain=true;break}}
+        if !retain {s.pictures.pixels=[]}
     }
     if layout {s.visual.width=0.0}
     redraw
@@ -351,6 +383,18 @@ priv fn picture_overlay(mut v:ui.View<Action>,s:Linux,t:Theme,w:f32,h:f32) {
         }
         label(mut v,"close","×",w-37.0,5.0,32.0,32.0,24.0,"#ffffff",ui.FACE_MEDIUM)
     }
+}
+
+test "Linux GIF playback adjusts only for slow consecutive scroll frames" {
+    let p=LinuxPictures {}
+    picture_motion(mut p,12.0,1000000000)
+    picture_motion(mut p,24.0,1016000000)
+    assert p.slow_until==0
+    picture_motion(mut p,36.0,1060000000)
+    assert p.slow_until==1180000000
+    picture_motion(mut p,36.0,1160000000)
+    picture_motion(mut p,48.0,1600000000)
+    assert p.slow_until<1600000000
 }
 
 test "Linux image sources resolve local links without treating network paths as files" {

@@ -40,6 +40,16 @@ test_frames() {
 xdotool key ctrl+3
 sleep 1
 test_frames FF0000 0000FF
+# The zoomed view must keep animating. Copy still produces a PNG.
+xdotool mousemove --window "$id" 260 240 click 1
+sleep .4
+test_frames FF0000 0000FF
+xdotool key ctrl+c
+sleep .6
+timeout 5 xclip -selection clipboard -o -target image/png > "$HOME/copied.png"
+test "$(identify -format '%m' "$HOME/copied.png")" = PNG
+xdotool key Escape
+sleep .3
 xdotool mousemove --window "$id" 400 300 click --repeat 700 --delay 6 5
 sleep 1
 test_frames 00FF00 FFFF00
@@ -49,8 +59,11 @@ sleep .6
 xdotool key Return
 timeout 20 sh -c 'until [ -s "$HOME/Gallery.html" ]; do sleep .2; done'
 grep -Fq 'alt="1" src="data:image/png;base64,' "$HOME/Gallery.html"
+xdotool mousemove --window "$id" 400 300 click --repeat 700 --delay 6 4
+sleep 1
+test_frames FF0000 0000FF
 xdotool key ctrl+4
 sleep 1
 test_frames FF0000 0000FF
-echo 'GIF playback in Preview, scrolling to the end of 33 GIFs, and Visual passed.'
+echo 'GIF playback in Preview, zoom, PNG copy, export, scrolling through 33 GIFs and back, and Visual passed.'
 SESSION

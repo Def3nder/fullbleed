@@ -125,6 +125,8 @@ The smoke suite also opens disposable copies of every Markdown file in `examples
 
 The desktop suite checks rendered selection and clipboard transfers with `xclip` and `wl-paste`, scrolling, window restoration and file launches with agent access disabled. It also checks command search and file-manager requests on a private bus, GTK print cancellation with only the file backend enabled, direct PDF export, a real AT-SPI client, X11 composition, Wayland maximize and restore, and a GTK file drag into FullBleed under Weston. Use the packages in the Dockerfile for these checks.
 
+Run `sh linux/gif-smoke.sh` to check playback, zoom, PNG copy, export and scrolling through 33 large local GIFs. For a heavier test, run `sh linux/gif-benchmark.sh` after `make linux-package`. It creates 33 animated 2400×1440 GIFs, scrolls down and back three times under Weston at 2× scale, and reports the app’s resident memory, peak memory and frame submission intervals. Pass a different executable as the first argument for comparisons on the same host. Submissions measure how often the app sends buffers to the compositor. Actual display timing can differ.
+
 Optional input tests run on disposable displays.
 
 | Test | Additional dependencies |
