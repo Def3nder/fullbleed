@@ -58,6 +58,10 @@ priv fn startup(store:Cocoa,resources:Cocoa,home:Cocoa,files:Cocoa,testing:bool,
         if Foundation.get(env,ns("FULLBLEED_MANUAL_IMAGES")) is .Some(_) {
             put_flag(prefs,"remote_images",false)
         }
+        let mode=dict_text(env,"FULLBLEED_TEST_MODE")
+        if mode=="write" || mode=="read" || mode=="visual" || mode=="split" {
+            Foundation.put(prefs,ns(mode),ns("initial"))
+        }
         let start=dict_text(env,"FULLBLEED_START_TEST")
         if start=="skip" {
             put_flag(prefs,"start_screen",false)

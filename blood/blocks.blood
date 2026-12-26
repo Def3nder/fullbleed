@@ -178,7 +178,7 @@ priv fn block_layout(mut runs:Vec<Run>) -> BlockLayout {
         } else if kind=="equation" {
             layout.paragraphs.push(Paragraph {first:i,end:i+1,centered:true})
         }
-        if !runs[i].text.is_empty() {newline=kind=="break" || kind=="cell"}
+        if !runs[i].text.is_empty() {newline=kind=="break" || kind=="cell" || kind=="prose"}
     }
     move layout
 }

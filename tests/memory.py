@@ -93,12 +93,15 @@ def report(results):
     return ', '.join(f'{n / 1_000_000:.2f}' for n in results)
 
 
-def typing_benchmark(root):
+def typing_benchmark(root, paragraphs=False):
     from smoke import test_app
     app = test_app(root)
     draft = root/'Typing.md'
-    original = Path('examples/Playground.md').read_text()
-    draft.write_text(original)
+    if paragraphs:
+        long_document(draft)
+    else:
+        draft.write_text(Path('examples/Playground.md').read_text())
+    original = draft.read_text()
     env = {k:v for k,v in os.environ.items() if not k.startswith('FULLBLEED_')}
     env.update(FULLBLEED_TEST='1', FULLBLEED_TEST_TYPING='1', FULLBLEED_SOCKET=str(root/'test.sock'))
     trials = []
@@ -131,15 +134,28 @@ def typing_benchmark(root):
         print(f'{label} (median of three runs): {report(map(median, zip(*rows)))}')
 
 
-def benchmark(root, edits=False):
+def long_document(path):
+    # Identical to the Linux issue #6 workload, including the last blank line.
+    with path.open('w', encoding='utf-8', newline='\n') as f:
+        for i in range(18000):
+            f.write(f'Paragraph {i:05d} has some text that is long enough to wrap when the editor is narrow.\n\n')
+    assert path.stat().st_size == 1548000
+
+
+def benchmark(root, edits=False, paragraphs=False):
     info = plistlib.loads((binary.parents[1]/'Info.plist').read_bytes())
     print(f'{binary} {info["CFBundleShortVersionString"]} ({info["CFBundleVersion"]})')
     print('Physical footprint, RSS, peak footprint (decimal MB)')
     if edits:
         return edit_benchmark(root)
     large = root/'Long.md'
-    large.write_text((Path('examples/Playground.md').read_text()+'\n')*12)
-    docs = {**cases, '12× Playground (Split)': ([large], {})}
+    if paragraphs:
+        long_document(large)
+        docs = {name: ([large], {'FULLBLEED_TEST_MODE': mode})
+                for name, mode in [('Source', 'write'), ('Split', 'split'), ('Preview', 'read'), ('Visual', 'visual')]}
+    else:
+        large.write_text((Path('examples/Playground.md').read_text()+'\n')*12)
+        docs = {**cases, '12× Playground (Split)': ([large], {})}
     results = {name: [] for name in docs}
     for trial in range(3):
         names = list(docs)
@@ -156,10 +172,13 @@ if __name__ == '__main__':
     workload = parser.add_mutually_exclusive_group()
     workload.add_argument('--edits', action='store_true', help='measure a burst of CLI edits in Split')
     workload.add_argument('--typing', action='store_true', help='measure native typing in Split')
+    parser.add_argument('--paragraphs', action='store_true', help='use 18,000 paragraphs in each view or with --typing')
     args = parser.parse_args()
+    if args.edits and args.paragraphs:
+        parser.error('--edits uses the Playground fixture')
     with tempfile.TemporaryDirectory(dir='.build') as tmp:
         root = Path(tmp).resolve()
         if args.typing:
-            typing_benchmark(root)
+            typing_benchmark(root, args.paragraphs)
         else:
-            benchmark(root, args.edits)
+            benchmark(root, args.edits, args.paragraphs)

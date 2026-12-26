@@ -27,6 +27,8 @@ priv struct EditorSurfaces {
 }
 
 priv extern service Editor {
+    @objc("setAllowsNonContiguousLayout:") fn sparse(layout:Cocoa,yes:bool)
+    @objc("setBackgroundLayoutEnabled:") fn background_layout(layout:Cocoa,yes:bool)
     @objc("retain") fn retain(window:Cocoa) -> Cocoa
     @objc("orderOut:") fn hide_panel(panel:Cocoa,sender:u64)
     @objc_class("NSObject") fn objects() -> Cocoa

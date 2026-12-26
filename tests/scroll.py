@@ -5,17 +5,23 @@ import tempfile
 from pathlib import Path
 import time
 from smoke import test_app
+from memory import long_document
 
 with tempfile.TemporaryDirectory(dir=".build") as tmp:
     root=Path(tmp).resolve()
     app=test_app(root)/"Contents/MacOS/FullBleed"
     fixture=root/"Scroll.md"
-    for repeats in (1,12):
-        fixture.write_text((Path("examples/Playground.md").read_text()+"\n")*repeats)
+    for repeats in (1,12,None):
+        if repeats is None:
+            long_document(fixture)
+            test="FULLBLEED_LONG_SCROLL"
+        else:
+            fixture.write_text((Path("examples/Playground.md").read_text()+"\n")*repeats)
+            test="FULLBLEED_SCROLL"
         log=root/"result"
         with log.open("w") as output:
             proc=subprocess.Popen([app,fixture], stderr=output,env={**os.environ,
-                "FULLBLEED_TEST":"1","FULLBLEED_SMOKE":"1","FULLBLEED_SCROLL":"1",
+                "FULLBLEED_TEST":"1","FULLBLEED_SMOKE":"1",test:"1",
                 "FULLBLEED_SOCKET":str(root/"temp.sock")})
             try:
                 start=time.monotonic()

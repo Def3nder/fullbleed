@@ -224,6 +224,18 @@ priv fn typeset_run(s:Sheet,r:Run,raw:CocoaRange,start:u64,opening:bool,t:Theme,
         } else if math {append_text(s.shown,Typesetter.substring(Canvas.string(s.source),raw),attrs)}
     } else {
         if !r.text.is_empty() {append_text(s.shown,ns(r.text),attrs)}
+        if r.kind=="prose" && r.text.contains("\n\n") {
+            // Match block_layout's smaller font on consecutive breaks.
+            let small=text_font(10.0*z,0.0,false,false)
+            let key=Typesetter.keys().font
+            let cursor=start
+            let newline=false
+            for ch in r.text.chars() {
+                if ch==10 && newline {Typesetter.attribute(s.shown,key,small,CocoaRange {start:cursor,length:1})}
+                newline=ch==10
+                cursor+=if ch>65535 {2} else {1}
+            }
+        }
         if r.kind=="yaml" {syntax_span(s.shown,CocoaRange {start,length:Canvas.length(s.shown)-start},"yaml")}
         if r.kind=="code" {
             syntax_span(s.shown,CocoaRange {start,length:Canvas.length(s.shown)-start},r.arg)

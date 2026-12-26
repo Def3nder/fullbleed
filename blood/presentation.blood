@@ -13,7 +13,27 @@ priv fn toggle_details(mut d:Document,offset:u64) {
 }
 
 priv fn document_page(d:Document) -> Page {
-    presented_page(d.source,d.generation,d.editing_properties,d.disclosures)
+    build_page(d.source,d.generation,d.editing_properties,d.disclosures,true)
+}
+
+test "TextKit batches only identity spans and retains Markdown boundaries" {
+    let intro="Hello 🩸\n\nNext paragraph\n"
+    let text="${intro}⌘S\n# Heading\n\n[link](#heading)\n\n> quote\n\n|a|b|\n|---|---|\n|c|d|\n\nLast"
+    let p=document_page(Document {source:text.clone()})
+    let reference=presented_page(text,0,false,[])
+    assert p.runs[0].kind=="prose" && p.runs[0].text==intro && p.runs[0].n==units(intro)
+    assert p.runs[1].kind=="keycap"
+    assert p.length==units(text) && p.length==reference.length
+    assert p.headings[0].line==5 && p.layout.cells.len()==4
+    assert p.layout.actions.len()==reference.layout.actions.len()
+    for i in 0..p.layout.actions.len() {
+        assert p.layout.actions[i].start==reference.layout.actions[i].start
+    }
+    let shown=""
+    let original=""
+    for r in p.runs {shown.push(r.text)}
+    for r in reference.runs {original.push(r.text)}
+    assert shown==original
 }
 
 test "folding preserves source positions and nested details across tab changes" {

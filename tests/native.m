@@ -171,6 +171,49 @@ static void smoke(int step){
     #define SHOT(name) fprintf(stderr,"TEST CAPTURE %s\n",name)
     #define ACT(action) enqueue(@{@"op":action})
     NSString *s=sourceText.string;
+    if(getenv("FULLBLEED_LONG_SCROLL")){
+        static NSRange sourceRange,previewRange;
+        static NSUInteger insertion;
+        switch(step){
+            case 0:
+                CHECK(s.length==1548000 && [pageText.string isEqual:s],"complete large document");
+                for(NSTextView *view in @[sourceText,pageText]){
+                    [view scrollRangeToVisible:NSMakeRange(s.length-1,1)];
+                    CHECK(NSMaxRange(visibleCharacters(view))==s.length,"last line reachable");
+                    [view scrollRangeToVisible:NSMakeRange(0,1)];
+                    CHECK(visibleCharacters(view).location==0,"first line reachable");
+                }
+                syncing=YES;
+                insertion=[s rangeOfString:@"Paragraph 09000"].location;
+                sourceText.selectedRange=NSMakeRange(insertion,9);
+                [sourceText scrollRangeToVisible:sourceText.selectedRange];
+                [pageText scrollRangeToVisible:[s rangeOfString:@"Paragraph 15000"]];
+                syncing=NO;
+                break;
+            case 1:
+                sourceRange=visibleCharacters(sourceText);
+                previewRange=visibleCharacters(pageText);
+                CHECK(NSLocationInRange(insertion,sourceRange),"source jump");
+                CHECK(NSLocationInRange([s rangeOfString:@"Paragraph 15000"].location,previewRange),"preview jump");
+                ACT(@"newTab");break;
+            case 2:CHECK(!s.length,"blank tab");ACT(@"prevTab");break;
+            case 3:
+                CHECK(NSEqualRanges(sourceText.selectedRange,NSMakeRange(insertion,9)),"selection restored");
+                // The second tab adds a tab strip and shortens the viewport.
+                CHECK(visibleCharacters(sourceText).location==sourceRange.location,"source restored");
+                CHECK(visibleCharacters(pageText).location==previewRange.location,"preview restored");
+                ACT(@"visual");break;
+            case 4:
+                CHECK([mode isEqual:@"visual"],"enter visual");
+                [pageText insertText:@"🩸" replacementRange:NSMakeRange(insertion,9)];
+                break;
+            case 5:
+                CHECK([s containsString:@"🩸 09000"] && [s isEqual:pageText.string],"visual edit maps back to source");
+                fprintf(stderr,"TEST PASS\n");return;
+        }
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW,400*NSEC_PER_MSEC),dispatch_get_main_queue(),^{smoke(step+1);});
+        return;
+    }
     NSTextField *statistics=sessionState[@"statistics"];
     static NSString *original;
     static NSSize size;

@@ -1,3 +1,12 @@
+// Use actual visible characters, since TextKit may refine estimated heights.
+static NSRange visibleCharacters(NSTextView *view){
+    NSRect rect=view.visibleRect;
+    rect.origin.y-=view.textContainerOrigin.y;
+    rect.origin.x-=view.textContainerOrigin.x;
+    NSRange glyphs=[view.layoutManager glyphRangeForBoundingRect:rect inTextContainer:view.textContainer];
+    return [view.layoutManager characterRangeForGlyphRange:glyphs actualGlyphRange:NULL];
+}
+
 // Repeatable main-thread cost of stepping both native clip views, including
 // painting. This measures CPU work, not trackpad latency or display frame rate.
 static void scrollBenchmark(void){
