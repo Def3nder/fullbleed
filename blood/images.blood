@@ -1,6 +1,7 @@
 namespace fullbleed
 
 priv extern service Pictures {
+    fn gif(source:Cocoa,local:bool,width:u64,height:u64) -> Cocoa = "fullbleed_gif"
     fn assets_session() -> Cocoa = "fullbleed_session"
     fn views() -> EditorSurfaces = "fullbleed_views"
     @objc("statusCode") fn status(response:Cocoa) -> u64
@@ -20,6 +21,7 @@ priv extern service Pictures {
     @objc("autorelease") fn autorelease(obj:Cocoa) -> Cocoa
     @objc_class("NSData") fn data_class() -> Cocoa
     @objc("dataWithBytes:length:") fn data(cls:Cocoa,@ptr bytes:[u8],len:u64) -> Cocoa
+    @objc("getBytes:length:") fn read(data:Cocoa,@ptr mut output:[u8],size:u64)
     @objc("length") fn length(data:Cocoa) -> u64
     @objc_class("NSMutableData") fn mutable_data_class() -> Cocoa
     @objc("data") fn buffer(cls:Cocoa) -> Cocoa
@@ -81,7 +83,15 @@ priv fn decode_image(data:Cocoa) -> Cocoa needs {Pictures,Foundation} {
     let source=Pictures.source(data,0)
     if source==0 {return Cocoa {}}
     defer Pictures.release(source)
-    if image_extension(cocoa_text(Cocoa {raw:Pictures.uti(source)})).is_empty() {return Cocoa {}}
+    let ext=image_extension(cocoa_text(Cocoa {raw:Pictures.uti(source)}))
+    if ext.is_empty() {return Cocoa {}}
+    if ext=="gif" && count>=10 {
+        let header:Vec<u8> =Vec.filled(10,0)
+        Pictures.read(data,mut header,10)
+        let dims=gif_canvas(header)
+        if dims.0==0 {return Cocoa {}}
+        return Pictures.gif(data,false,dims.0,dims.1)
+    }
     let cg=Pictures.thumbnail(source,0,Pictures.options(4096))
     if cg==0 {return Cocoa {}}
     defer Pictures.release(cg)
@@ -119,6 +129,21 @@ pub fn allowed_redirect(url:Cocoa) -> bool {
     provide {Pictures,Foundation} {picture_protocol(url)==3}
 }
 
+@export("fullbleed_gif_bytes")
+pub fn gif_bytes(path:Cocoa) -> Cocoa {
+    provide {Pictures,Foundation,std.sys.SystemFs} {
+        let bytes=std.sys.Fs.read_regular_bounded_nofollow(cocoa_text(path),image_bytes) ?? return Cocoa {}
+        if gif_canvas(bytes).0==0 {return Cocoa {}}
+        Pictures.data(Pictures.data_class(),bytes.view_of(),bytes.len())
+    }
+}
+
+@export("fullbleed_gif_delay")
+pub fn gif_delay(seconds:f64) -> f64 {
+    if seconds<0.011 {return 0.1}
+    std.num.max(1.0/30.0,seconds)
+}
+
 priv fn disk_picture(cache:Cocoa,path:str) -> Cocoa needs {Pictures,Foundation,std.sys.Fs} {
     if path.is_empty() {return Cocoa {}}
     let file=cocoa_text(Pictures.standardize(ns(path)))
@@ -126,6 +151,12 @@ priv fn disk_picture(cache:Cocoa,path:str) -> Cocoa needs {Pictures,Foundation,s
     if !(info.kind is .File) || info.len>image_bytes {return Cocoa {}}
     let key=ns("local:${info.inode}:${info.modified.ns}:${info.len}:$file")
     if Pictures.lookup(cache,key) is .Some(hit) {return hit}
+    let dims=local_gif(file)
+    if dims.0!=0 {
+        let gif=Pictures.gif(ns(file),true,dims.0,dims.1)
+        Pictures.store(cache,gif,key,1024)
+        return gif
+    }
     let bytes=std.sys.Fs.read_regular_bounded_nofollow(file,image_bytes) ?? return Cocoa {}
     let image=decode_image(Pictures.data(Pictures.data_class(),bytes.view_of(),bytes.len()))
     if image.raw!=0 {cache_image(cache,key,image)}

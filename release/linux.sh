@@ -31,8 +31,9 @@ done >"$docs/copyright"
 if [[ $version == *-beta.* ]]; then
   sed -i 's/^Name=FullBleed/Name=FullBleed Beta/' "$root/share/applications/"*.desktop
 fi
-printf 'FullBleed %s for Linux (%s)\n\nRun ./bin/fullbleed from this directory. Keep bin and lib together.\nSee share/doc/fullbleed/README.md for dependencies and keyboard shortcuts.\n' \
+printf 'FullBleed %s for Linux (%s)\n\nRun ./install.sh for desktop integration, or ./bin/fullbleed from this directory. Keep bin and lib together.\nSee share/doc/fullbleed/README.md for dependencies and keyboard shortcuts.\n' \
     "$version" "$arch" >"$root/README.txt"
+install -m755 release/install-linux.sh "$root/install.sh"
 tar --owner=0 --group=0 --numeric-owner -czf "$stage/$name.tar.gz" -C "$stage" "$name"
 
 mkdir -p "$stage/deb/DEBIAN"
@@ -56,7 +57,20 @@ EOF
 dpkg-deb --root-owner-group --build "$stage/deb" "$stage/$name.deb"
 dpkg-deb -x "$stage/$name.deb" "$stage/installed"
 tar xzf "$stage/$name.tar.gz" -C "$stage"
-for exe in "$root/bin/fullbleed" "$stage/installed/usr/bin/fullbleed"; do
+# Verify an upgrade and the exact Settings action without touching host defaults.
+(
+  export HOME="$stage/Example User"
+  export XDG_DATA_HOME="$HOME/.local/share" XDG_CONFIG_HOME="$HOME/.config"
+  mkdir -p "$XDG_CONFIG_HOME"
+  "$root/install.sh"
+  "$root/install.sh"
+  test -x "$HOME/.local/bin/fullbleed"
+  grep -F "Exec=\"$HOME/.local/opt/fullbleed/bin/fullbleed\" open %F" "$XDG_DATA_HOME/applications/fullbleed.desktop"
+  grep -F "Exec=\"$HOME/.local/opt/fullbleed/bin/fullbleed\" %u" "$XDG_DATA_HOME/applications/fullbleed-themes.desktop"
+  gio mime text/markdown fullbleed.desktop
+  gio mime text/markdown | grep -F fullbleed.desktop
+)
+for exe in "$stage/Example User/.local/opt/fullbleed/bin/fullbleed" "$root/bin/fullbleed" "$stage/installed/usr/bin/fullbleed"; do
   # The build image also has wgpu installed globally. Catch an incorrect RUNPATH.
   ldd "$exe" | grep -F "libwgpu_native.so => ${exe%/*}/../lib/fullbleed/libwgpu_native.so"
   echo '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"package-check","version":"1"}}}' |

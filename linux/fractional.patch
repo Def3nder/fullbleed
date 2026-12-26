@@ -1,0 +1,168 @@
+--- a/pkg/ui/linux/shell_linux.h
++++ b/pkg/ui/linux/shell_linux.h
+@@ -142,6 +142,14 @@
+     struct zxdg_decoration_manager_v1 *deco_mgr;
+     struct zxdg_toplevel_decoration_v1 *deco;
+     bool server_frame, maximized;
++    bool title_click, title_down, title_drag;
++    uint32_t title_serial, title_time;
++    double title_x, title_y;
++    struct wp_fractional_scale_manager_v1 *scale_manager;
++    struct wp_fractional_scale_v1 *fractional;
++    struct wp_viewporter *viewporter;
++    struct wp_viewport *viewport;
++    bool preferred_scale;
+     uint32_t frame_height, frame_buttons, normal_width, normal_height;
+     struct wl_seat       *wl_seat;
+     uint32_t              wl_seat_ver;
+--- a/pkg/ui/linux/shell_linux.c
++++ b/pkg/ui/linux/shell_linux.c
+@@ -449,9 +449,23 @@
+     *bs_out = want_bs;
+ }
+
++#include "third_party/viewporter-client-protocol.h"
++#include "third_party/viewporter-protocol.c"
++#undef WL_PRIVATE
++#include "third_party/fractional-scale-v1-client-protocol.h"
++#include "third_party/fractional-scale-v1-protocol.c"
++#undef WL_PRIVATE
++
+ static void wayland_gpu_dims(LinuxShell *s, float es, uint32_t *gw_out, uint32_t *gh_out, float *es_out) {
+     int32_t want_bs = 1;
+-    compute_wayland_gpu_dims(s->w_pt, s->h_pt, es, s->wl_comp_ver, s->scale, ui_gpu_max_dim(s->gpu), gw_out, gh_out, es_out, &want_bs);
++    // The surface stays in compositor coordinates. Only the swapchain
++    // gets the preferred pixel density, independent of editor UI zoom.
++    if (s->preferred_scale) {
++        float zoom = ui_scale_of(s);
++        wp_viewport_set_destination(s->viewport, lroundf(s->w_pt * zoom), lroundf(s->h_pt * zoom));
++        s->wl_scale_pending = true;
++    }
++    compute_wayland_gpu_dims(s->w_pt, s->h_pt, es, s->wl_comp_ver, s->preferred_scale ? 1.0f : s->scale, ui_gpu_max_dim(s->gpu), gw_out, gh_out, es_out, &want_bs);
+     if (s->wl_surf && s->wl_comp_ver >= 3u && s->wl_buffer_scale != want_bs) {
+         wl_surface_set_buffer_scale(s->wl_surf, want_bs);
+         s->wl_buffer_scale = want_bs;
+--- a/pkg/ui/linux/wayland_linux.c
++++ b/pkg/ui/linux/wayland_linux.c
+@@ -733,6 +733,7 @@
+ // not while the button is down, when the move would drag what it holds there.
+ static void pointer_left(LinuxShell *s) {
+     bool dragging = s->ptr_buttons != 0u;
++    s->title_down = s->title_drag = s->title_click = false;
+     s->ptr_inside = false;
+     s->ptr_buttons = 0u;
+     if (!dragging) push_point(s, EV_MOVE, xkb_mods(s->xkb_st), -1.0, -1.0);
+@@ -750,6 +751,13 @@
+     double us = (double)ui_scale_of(s);
+     s->ptr_x = wl_fixed_to_double(x) / us;
+     s->ptr_y = wl_fixed_to_double(y) / us;
++    if (s->title_down) {
++        if (s->title_drag && (fabs(s->ptr_x - s->title_x) > 4 || fabs(s->ptr_y - s->title_y) > 4)) {
++            s->title_click = s->title_drag = false;
++            xdg_toplevel_move(s->xdg_top, s->wl_seat, s->title_serial);
++        }
++        return;
++    }
+     if (old_edge != fb_edge(s)) apply_cursor(s, s->cur_kind);
+     push_point(s, EV_MOVE, xkb_mods(s->xkb_st), s->ptr_x, s->ptr_y);
+ }
+@@ -769,6 +777,13 @@
+     uint32_t btn = 0u;
+     if (wayland_button_code(button, &btn)) {
+         bool pressed = state == WL_POINTER_BUTTON_STATE_PRESSED;
++        if (!pressed && btn == UI_BUTTON_LEFT && s->title_down) {
++            s->title_down = s->title_drag = false;
++            return;
++        }
++        bool repeat = s->title_click && t - s->title_time <= 400u &&
++            fabs(s->ptr_x - s->title_x) <= 5 && fabs(s->ptr_y - s->title_y) <= 5;
++        if (pressed) s->title_click = false;
+         if (pressed && btn == UI_BUTTON_LEFT && s->wl_seat && s->xdg_top &&
+             s->frame_height && !s->server_frame && !s->acked_full) {
+             uint32_t edge = fb_edge(s);
+@@ -777,7 +792,19 @@
+                 return;
+             }
+             if (s->ptr_y < s->frame_height && s->ptr_x + s->frame_buttons < s->w_pt) {
+-                xdg_toplevel_move(s->xdg_top, s->wl_seat, ser);
++                s->title_down = true;
++                if (repeat) {
++                    if (s->maximized) xdg_toplevel_unset_maximized(s->xdg_top);
++                    else xdg_toplevel_set_maximized(s->xdg_top);
++                } else {
++                    // Give the compositor the original press serial only once
++                    // motion crosses the drag threshold, preserving clicks.
++                    s->title_click = s->title_drag = true;
++                    s->title_serial = ser;
++                    s->title_time = t;
++                    s->title_x = s->ptr_x;
++                    s->title_y = s->ptr_y;
++                }
+                 return;
+             }
+         }
+@@ -869,6 +896,7 @@
+ }
+ // As sharp as the sharpest output the window is on; on none, it keeps the scale it has.
+ static void follow_output_scale(LinuxShell *s) {
++    if (s->preferred_scale) return;
+     if (s->wl_comp_ver < 3u) return;
+     int32_t sc = 0;
+     for (uint32_t i = 0; i < s->out_n; i++) if (s->out_shows[i] && s->out_scale[i] > sc) sc = s->out_scale[i];
+@@ -879,6 +907,18 @@
+     resize_gpu_for_shell(s);
+     ui_linux_request_repaint(s);
+ }
++static void preferred(void *data, struct wp_fractional_scale_v1 *obj, uint32_t value) {
++    LinuxShell *s = data;
++    if (obj != s->fractional || !s->viewport || !value || value > 480) return;
++    float scale = value / 120.0f;
++    if (s->preferred_scale && scale == s->scale) return;
++    s->preferred_scale = true;
++    s->scale = scale;
++    if (!s->gpu) return;
++    resize_gpu_for_shell(s);
++    ui_linux_request_repaint(s);
++}
++static const struct wp_fractional_scale_v1_listener fractional_l = { .preferred_scale = preferred };
+ static void out_done(void *d, struct wl_output *o) { (void)o; follow_output_scale(d); }
+ static void out_scale(void *d, struct wl_output *o, int32_t factor) {
+     LinuxShell *s = d;
+@@ -1145,6 +1185,10 @@
+         uint32_t bind_ver = ver < 4u ? ver : 4u;
+         s->wl_comp = wl_registry_bind(reg, name, &wl_compositor_interface, bind_ver);
+         if (s->wl_comp) s->wl_comp_ver = bind_ver;
++    } else if (!s->scale_manager && !strcmp(iface, wp_fractional_scale_manager_v1_interface.name)) {
++        s->scale_manager = wl_registry_bind(reg, name, &wp_fractional_scale_manager_v1_interface, 1);
++    } else if (!s->viewporter && !strcmp(iface, wp_viewporter_interface.name)) {
++        s->viewporter = wl_registry_bind(reg, name, &wp_viewporter_interface, 1);
+     } else if (strcmp(iface, xdg_activation_v1_interface.name) == 0 && !s->activation) {
+         s->activation = wl_registry_bind(reg, name, &xdg_activation_v1_interface, 1);
+     } else if (strcmp(iface, xdg_wm_base_interface.name) == 0 && !s->xdg_base) {
+@@ -1280,6 +1324,11 @@
+     }
+     destroy_toplevel(s);
+     wayland_drop_frame(s);
++    if (s->fractional) { wp_fractional_scale_v1_destroy(s->fractional); s->fractional = NULL; }
++    if (s->viewport) { wp_viewport_destroy(s->viewport); s->viewport = NULL; }
++    if (s->scale_manager) { wp_fractional_scale_manager_v1_destroy(s->scale_manager); s->scale_manager = NULL; }
++    if (s->viewporter) { wp_viewporter_destroy(s->viewporter); s->viewporter = NULL; }
++    s->preferred_scale = false;
+     if (s->wl_surf) { wl_surface_destroy(s->wl_surf); s->wl_surf = NULL; }
+     release_wl_keyboard(s);
+     release_wl_pointer(s);
+@@ -1337,7 +1386,13 @@
+     s->wl_surf = wl_compositor_create_surface(s->wl_comp);
+     if (!s->wl_surf) goto fail;
+     wl_surface_add_listener(s->wl_surf, &wl_surf_l, s);
+-    if (s->wl_comp_ver >= 3u) {
++    if (s->scale_manager && s->viewporter) {
++        s->viewport = wp_viewporter_get_viewport(s->viewporter, s->wl_surf);
++        s->fractional = wp_fractional_scale_manager_v1_get_fractional_scale(s->scale_manager, s->wl_surf);
++        if (!s->viewport || !s->fractional) goto fail;
++        wp_fractional_scale_v1_add_listener(s->fractional, &fractional_l, s);
++    }
++    if (s->wl_comp_ver >= 3u && !s->fractional) {
+         wl_surface_set_buffer_scale(s->wl_surf, sc);
+         s->wl_buffer_scale = sc;
+     }

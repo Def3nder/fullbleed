@@ -52,7 +52,7 @@ y=i//3//width
 row=pixels[y*width*3:(y+1)*width*3]
 left=i//3%width
 right=row.rfind(bytes.fromhex('1c1b21')*12)//3+12
-expected=width if sys.argv[3]=='restore' else 1260
+expected=width if sys.argv[3].endswith('restore') else 1260
 assert right-left==expected, (sys.argv[3],right-left,expected)
 def mouse(x,y,*args):
     subprocess.run(['xdotool','mousemove','--window',sys.argv[1],str(x),str(y),'sleep','0.3',*args],check=True)
@@ -61,7 +61,9 @@ if sys.argv[3]=='maximize':
     # Entering away from the edge must not select a corner resize cursor.
     for dx,dy in [(400,65),(28,65),(130,160),(1259,250),(400,65)]:
         mouse(left+dx,y+dy)
-if sys.argv[3]=='resize':
+if sys.argv[3].startswith('double'):
+    mouse(left+400,y+19,'click','--repeat','2','--delay','110','1')
+elif sys.argv[3]=='resize':
     mouse(right-2,y+250,'mousedown','1','sleep','0.2','mousemove_relative','--','-100','0','sleep','0.2','mouseup','1')
 else:
     mouse(right-56,y+19,'click','1')
@@ -81,6 +83,15 @@ fi
 grep -q 'xdg_toplevel.*\.set_maximized(' "$HOME/app.log"
 window_action restore
 grep -q 'xdg_toplevel.*\.unset_maximized(' "$HOME/app.log"
+window_action double-maximize
+window_action double-restore
+test "$(grep -c 'xdg_toplevel.*\.set_maximized(' "$HOME/app.log")" -ge 2
+test "$(grep -c 'xdg_toplevel.*\.unset_maximized(' "$HOME/app.log")" -ge 2
+if grep -q 'global(.*"wp_fractional_scale_manager_v1"' "$HOME/app.log"; then
+    grep -m1 'wp_fractional_scale_v1.*preferred_scale(' "$HOME/app.log"
+    grep -q 'wp_viewport.*set_destination(' "$HOME/app.log"
+    echo 'Wayland fractional scaling negotiated.'
+fi
 window_action resize
 grep -q 'xdg_toplevel.*\.resize(' "$HOME/app.log"
 echo 'Wayland maximize, restore and edge resize passed.'

@@ -92,6 +92,14 @@ def run():
         if os.getenv('FULLBLEED_RENDER_TEST'):
             fixture=root/'Figures.md'
             src=Path('examples/Figures.md').read_text()
+        if os.getenv("FULLBLEED_GIF_TEST"):
+            for name,height,first,last in [('first',1360,'red','blue'),('last',1520,'lime','yellow')]:
+                subprocess.run(['magick','-delay','20','-size',f'2400x{height}',f'xc:{first}',f'xc:{last}',
+                                '-loop','0',root/f'{name}.gif'],check=True)
+            src=''
+            for i in range(33):
+                shutil.copy(root/('first.gif' if i<30 else 'last.gif'),root/f'{i}.gif')
+                src+=f'![{i}]({i}.gif)\n\n'
         fixture.write_bytes(src.replace('\n','\r\n').encode())
         fixture.chmod(0o640)
         if os.getenv("FULLBLEED_SIDEBAR_TEST"):
@@ -164,6 +172,12 @@ def run():
                                 assert float(contrast)>.3, f"missing toolbar actions in {name}"
                             done.add(line)
                     if 'TEST PASS' in text:
+                        if os.getenv('FULLBLEED_GIF_TEST'):
+                            from memory import sample
+                            footprint,rss,peak=sample(proc.pid)
+                            print(f'GIFs after scrolling, RSS {rss/2**20:.1f} MiB, footprint {footprint/2**20:.1f} MiB, peak footprint {peak/2**20:.1f} MiB')
+                            print('PASS — GIF playback in Preview, scroll to last of 33 GIFs, and Visual')
+                            return
                         if os.getenv('FULLBLEED_PASTE_TEST'):
                             images=[p.read_bytes() for p in root.glob('pasted-*.png')]
                             assert len(images)==2 and (root/'local.png').read_bytes() in images

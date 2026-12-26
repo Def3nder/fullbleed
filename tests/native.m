@@ -171,6 +171,42 @@ static void smoke(int step){
     #define SHOT(name) fprintf(stderr,"TEST CAPTURE %s\n",name)
     #define ACT(action) enqueue(@{@"op":action})
     NSString *s=sourceText.string;
+    if(getenv("FULLBLEED_GIF_TEST")){
+        // Sample the actual viewport bitmap. Reading the attachment directly
+        // could start playback even if TextKit never drew it.
+        static int seen=0, stage=0, scrolling=0;
+        if(scrolling){
+            CGFloat end=NSHeight(pageText.bounds)-NSHeight(pageText.visibleRect);
+            [pageText scrollPoint:NSMakePoint(0,end*scrolling/32)];
+            scrolling=scrolling==32?0:scrolling+1;
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW,35*NSEC_PER_MSEC),dispatch_get_main_queue(),^{smoke(step+1);});
+            return;
+        }
+        if(step==0)ACT(@"read");
+        else if(viewportMatches(pageText) && (stage!=2 || visual())){
+            CGImageRef frame=(__bridge CGImageRef)pageText.layer.contents;
+            NSBitmapImageRep *rep=[[NSBitmapImageRep alloc] initWithCGImage:frame];
+            for(int i=1;i<8;i++){
+                NSColor *sample=[[rep colorAtX:rep.pixelsWide/3 y:rep.pixelsHigh*i/8] colorUsingColorSpace:NSColorSpace.sRGBColorSpace];
+                if(stage==1 && sample.greenComponent>.8 && sample.blueComponent<.35)
+                    seen|=sample.redComponent>.7?1:2;
+                if(stage!=1 && sample.greenComponent<.35){
+                    if(sample.redComponent>.8)seen|=1;
+                    if(sample.blueComponent>.8)seen|=2;
+                }
+            }
+            if(seen==3){
+                seen=0;
+                if(stage==0)scrolling=1;
+                if(stage==1){[pageText scrollRangeToVisible:NSMakeRange(0,1)];ACT(@"visual");}
+                if(stage==2 && visual()){fprintf(stderr,"TEST PASS\n");return;}
+                stage++;
+            }
+        }
+        if(step>=150){fprintf(stderr,"TEST FAIL GIF playback stage %d, frames %d\n",stage,seen);return;}
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW,90*NSEC_PER_MSEC),dispatch_get_main_queue(),^{smoke(step+1);});
+        return;
+    }
     if(getenv("FULLBLEED_LONG_SCROLL")){
         static NSRange sourceRange,previewRange;
         static NSUInteger insertion;

@@ -45,7 +45,7 @@ The native parser covers a subset of GFM. FullBleed implements its own diagram a
 
 Add folders to Locations in the left sidebar. Customize a folder’s icon and color or right-click to remove a location from the sidebar while keeping the files. The outline on the right jumps to headings. Drag the inner edges to resize either sidebar.
 
-Open and save UTF-8 files. Save checks for changes on disk and uses atomic writes. The preview works offline. Use absolute image paths or paths relative to the saved document. Remote images load automatically. Turn off **Settings → General → Load remote images automatically** to load each image only when you click its placeholder. Click a loaded image to zoom.
+Open and save UTF-8 files. Save checks for changes on disk and uses atomic writes. The preview works offline. Use absolute image paths or paths relative to the saved document. Remote images load automatically. Turn off **Settings → General → Load remote images automatically** to load each image only when you click its placeholder. Click a loaded image to zoom. Animated GIFs play in Preview and Visual. FullBleed reads the dimensions of local GIFs first and starts playback as they come into view.
 
 ### Pasting text and images
 

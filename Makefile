@@ -176,6 +176,7 @@ linux-desktop-smoke: linux
 	sh linux/instance-smoke.sh
 	sh linux/window-smoke.sh
 	sh linux/scroll-smoke.sh
+	sh linux/gif-smoke.sh
 	sh linux/selection-smoke.sh
 	sh linux/paste-smoke.sh
 	sh linux/navigation-smoke.sh

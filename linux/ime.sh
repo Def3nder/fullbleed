@@ -2,22 +2,18 @@
 # Blood 0.0.24's Linux host detects these optional bindings by filename.
 # Generate into the staged package only, using the distribution's XML.
 set -eu
-xml="$(pkg-config --variable=pkgdatadir wayland-protocols || true)/unstable/text-input/text-input-unstable-v3.xml"
-prefix=pkg/ui/linux/third_party/text-input-unstable-v3
-if ! command -v wayland-scanner >/dev/null || [ ! -r "$xml" ]; then
-    echo 'Install wayland-protocols and wayland-scanner to build Linux text input support.' >&2
-    exit 1
-fi
-if [ ! -s "$prefix-client-protocol.h" ] || [ ! -s "$prefix-protocol.c" ] ||
-    [ "$xml" -nt "$prefix-client-protocol.h" ]; then
-    wayland-scanner client-header "$xml" "$prefix-client-protocol.h"
-    wayland-scanner private-code "$xml" "$prefix-protocol.c"
-fi
-
-xml="$(pkg-config --variable=pkgdatadir wayland-protocols)/staging/xdg-activation/xdg-activation-v1.xml"
-prefix=pkg/ui/linux/third_party/xdg-activation-v1
-if [ ! -s "$prefix-client-protocol.h" ] || [ ! -s "$prefix-protocol.c" ] ||
-    [ "$xml" -nt "$prefix-client-protocol.h" ]; then
-    wayland-scanner client-header "$xml" "$prefix-client-protocol.h"
-    wayland-scanner private-code "$xml" "$prefix-protocol.c"
-fi
+base="$(pkg-config --variable=pkgdatadir wayland-protocols)"
+for protocol in unstable/text-input/text-input-unstable-v3 staging/xdg-activation/xdg-activation-v1 \
+    stable/viewporter/viewporter staging/fractional-scale/fractional-scale-v1; do
+    xml="$base/$protocol.xml"
+    prefix=pkg/ui/linux/third_party/${protocol##*/}
+    if ! command -v wayland-scanner >/dev/null || [ ! -r "$xml" ]; then
+        echo "Install wayland-scanner and wayland-protocols with $protocol." >&2
+        exit 1
+    fi
+    if [ ! -s "$prefix-client-protocol.h" ] || [ ! -s "$prefix-protocol.c" ] ||
+        [ "$xml" -nt "$prefix-client-protocol.h" ]; then
+        wayland-scanner client-header "$xml" "$prefix-client-protocol.h"
+        wayland-scanner private-code "$xml" "$prefix-protocol.c"
+    fi
+done

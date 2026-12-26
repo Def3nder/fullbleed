@@ -34,6 +34,7 @@ extern void fullbleed_redraw(bool);
 static NSString *copied;
 extern void fullbleed_text_layer(id);
 static NSPanel *imagePanel;
+static NSUInteger pagePaint;
 extern void fullbleed_copy_picture(NSImage *,NSPasteboard *);
 @interface PicturePanel : NSPanel @end
 @implementation PicturePanel
@@ -68,7 +69,7 @@ extern bool fullbleed_rich_paste(id,NSPasteboard *,const Key *,size_t,const Key 
 }
 - (void)pasteAsPlainText:(id)sender {[super paste:sender];}
 - (BOOL)wantsUpdateLayer {return YES;}
-- (void)updateLayer {fullbleed_text_layer(self);}
+- (void)updateLayer {if(self==pageText)pagePaint++;fullbleed_text_layer(self);}
 // NSTextView accepts file URLs as text. Route file drags to Open and keep
 // AppKit's normal insertion and move behavior for text selections.
 - (NSArray *)acceptableDragTypes {

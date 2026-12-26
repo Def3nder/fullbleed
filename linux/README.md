@@ -7,6 +7,7 @@ FullBleed for Linux is in beta. Use a copy of your notes while testing.
 Run `uname -m`. Choose **x86_64** for Intel or AMD, or **arm64** for aarch64. Both packages target Debian 13 with X11 or Wayland and a Vulkan driver.
 
 - For desktop integration, download the matching `.deb` and run `sudo apt install ./FullBleed-0.5.0-beta.2-linux-x86_64.deb` from your download folder. Substitute `arm64` for `x86_64` on ARM. Launch FullBleed Beta from your app menu.
+- On Fedora and other distributions, extract the matching `.tar.gz` and run `./install.sh` from the extracted directory without sudo. This installs the app in `~/.local/opt/fullbleed`, links the CLI in `~/.local/bin` if available, and adds the icon and desktop launchers to your user data directory. Run it again to upgrade. Open **Settings → General → Use FullBleed for Markdown** to make it your default editor. This requires `gio` (part of GLib).
 - To try FullBleed without installing it, extract the matching `.tar.gz`, open the extracted directory and run `./bin/fullbleed`. Keep `bin` and `lib` together. This archive includes wgpu-native. It still needs the system libraries below.
 
 On Debian 13, install the archive's dependencies with
@@ -24,7 +25,7 @@ Install the Vulkan driver for your GPU. Mesa users can install `mesa-vulkan-driv
 
 Install Blood 0.0.24, Git, Cargo and Python 3 with lzma support on the build host. The build generates grammar tables and packs the language icons. The editor, CLI and MCP server run from the same Blood executable.
 
-For a native Linux build, install the development packages listed in the [Dockerfile](Dockerfile), including pkg-config, liblzma, GdkPixbuf, GLib/GIO, libcurl, ATK and its AT-SPI bridge. The build uses `wayland-scanner` and `wayland-protocols` to generate the text input bindings. The display backend needs wgpu-native 29.0.1.1 with its headers under `/usr/local/include/webgpu`, its shared library under `/usr/local/lib`, and a Vulkan driver.
+For a native Linux build, install the development packages listed in the [Dockerfile](Dockerfile), including pkg-config, liblzma, GdkPixbuf, GLib/GIO, libcurl, ATK and its AT-SPI bridge. The build uses `wayland-scanner` and `wayland-protocols` to generate the text input, activation, viewporter and fractional scale bindings. The display backend needs wgpu-native 29.0.1.1 with its headers under `/usr/local/include/webgpu`, its shared library under `/usr/local/lib`, and a Vulkan driver.
 
 On Debian, install `librsvg2-common` and `webp-pixbuf-loader` for diagrams, equations and WebP images, `libglib2.0-bin` for desktop links and file associations, and `fonts-noto-cjk` for Chinese, Japanese and Korean glyphs. PDF export and printing require WeasyPrint. The native print dialog also requires GTK 4.14 or newer. Run these commands from the repository root.
 
@@ -60,7 +61,7 @@ Run `make linux-install` on Linux to install the executable, launcher and icon u
 - Use `/properties` to add or jump to YAML frontmatter. Expand **Properties** in Visual or Preview to inspect nested fields. Choose **Edit YAML** in Visual, then **Done** when you finish.
 - Mermaid fences and inline and block math use FullBleed’s shared diagram and equation renderers. Click a diagram to zoom or choose **Edit** to change its source. Unsupported syntax can fall back to text.
 - In Preview, open a link, hover a footnote, toggle a disclosure or double-click a paragraph to jump to its source. Use **Ctrl+click** for links in Visual.
-- Click a picture in Preview or a standalone picture in Visual to enlarge it. Click again or press Escape to dismiss. Markdown and HTML images support local paths and HTTP(S). Remote images load by default. Switch off **Settings → General → Load remote images automatically** to request them individually.
+- Click a picture in Preview or a standalone picture in Visual to enlarge it. Click again or press Escape to dismiss. Markdown and HTML images support local paths and HTTP(S). Animated GIFs play while visible. Remote images load by default. Switch off **Settings → General → Load remote images automatically** to request them individually.
 - Click a folder name to expand it. Click its icon to choose a symbol and color or remove a saved location. Removing a location leaves the files on disk. Drag either sidebar edge to resize it. Drag the divider to resize the panes or double-click it to balance them. Drag the dotted grip to an edge to move Preview. Click the grip for pane options.
 - The outline jumps to headings. **Ctrl+F** searches Markdown source, ignoring case by default. Preview switches to Split so you can see the source. Toggle **Match Case** or **Regex**, navigate matches with Return and Shift+Return, and use `$1` for a captured group in the replacement. Undo reverses Replace All in one step. Escape closes Find.
 - Use **Ctrl+S** to save, **Ctrl+Z** to undo, **Ctrl+Shift+Z** to redo and **Ctrl+Q** to quit. The editor supports mouse selection, Shift+arrow keys and Ctrl+A/C/X/V.
@@ -139,9 +140,9 @@ With Docker, run `make linux-docker` from macOS or Linux to build and run all th
 
 The Linux window uses Blood’s `pkg/ui` and `ui.doc` undo history. It shares the macOS tab strip, folder and outline views, settings widgets, pane geometry, Markdown parser, table formatter, syntax engine, diagram and math renderers, themes and agent protocol. Both versions support a subset of GFM, Mermaid and TeX. Try the [playground](../examples/Playground.md) and [figure examples](../examples/Figures.md).
 
-Images use GdkPixbuf for static PNG, JPEG, GIF, BMP and WebP frames, subject to installed loaders. The native adapter runs downloads and preview decoding on workers. Clipboard images are validated before writing. Blood manages image state and rendering. The current limits are 24 MiB per input, 80 sources and 96 MiB of decoded image data per active document.
+Images use GdkPixbuf for animated GIFs and static PNG, JPEG, BMP and WebP images, subject to installed loaders. The native adapter runs downloads and preview decoding on workers. Clipboard images are validated before writing. Blood manages image state and rendering. The current limits are 24 MiB per input, 80 sources and 96 MiB of uploaded image textures per active document.
 
-On X11 and Wayland desktops that supply window controls, FullBleed keeps the desktop frame. On Wayland compositors that leave decoration to the application, FullBleed draws a title bar with minimize, maximize, restore and close controls. Drag the title bar to move the window or its edges to resize it. Physical printers, screen-reader workflows, hardware GPU drivers and large-document performance still need broader testing.
+On X11 and Wayland desktops that supply window controls, FullBleed keeps the desktop frame. On Wayland compositors that leave decoration to the application, FullBleed draws a title bar with minimize, maximize, restore and close controls. Double-click the title bar to maximize or restore the window. Drag it to move the window or drag its edges to resize it. FullBleed follows the preferred fractional scale on Wayland desktops that support both fractional scaling and viewports. Physical printers, screen-reader workflows, hardware GPU drivers and large-document performance still need broader testing.
 
 ### Remaining differences from macOS
 

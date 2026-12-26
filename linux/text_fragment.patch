@@ -1,8 +1,17 @@
 --- a/pkg/ui/view.blood
 +++ b/pkg/ui/view.blood
-@@ -21,6 +21,58 @@
+@@ -21,6 +21,68 @@
  namespace ui
 -
++
++// Record picture containers even while their textures are unloaded.
++pub fn View.picture_mark<Msg>(mut v: ui.View<Msg>, index: u64) {
++    if !v.is_probe { v.pictures.push((v.scope_id(),index)) }
++}
++
++pub fn Scene.picture_marks<Msg>(w: ui.Scene<Msg>) -> [(ui.Id,u64)] {
++    w.slab.v.pictures.view_of()
++}
 +
 +// Custom input handlers (prose, links, dividers) are distinct from
 +// normal controls in the authority hit test. Prefer the topmost control.
@@ -57,18 +66,20 @@
 +
  /// Phase 1's writer. Only this draw's declaration and message slots are published.
  pub struct View<Msg> {
++    pictures: Vec<(ui.Id,u64)> = []
 +    cursor_hints: Vec<(ui.Id,ui.PointerCursor)> = []
      window: u64 = 1
      decl: ui.engine.Decl
-@@ -29,4 +81,5 @@
+@@ -29,4 +91,5 @@
      /// The numbers `View.spring` keeps moving. Only one of a scene's two views holds any.
      springs: ui.engine.SpringBook = ui.engine.SpringBook {}
 +    fragments: Vec<ui.TextFragment> = []
      msgs: Vec<Msg>
      fields: Vec<ui.engine.FieldBinding>
-@@ -165,4 +218,6 @@
+@@ -165,4 +228,7 @@
      v.springs.begin()
      v.decl.clear()
++    v.pictures.clear()
 +    v.fragments.clear()
 +    v.cursor_hints.clear()
      v.msgs.clear()

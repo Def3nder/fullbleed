@@ -10,7 +10,8 @@ priv extern service PrintDialog {
 priv fn export_image(r:Run,pics:LinuxPictures,room:u64) -> Option<str> needs {PictureHost} {
     let j=picture_index(pics,r.arg) ?? return .None
     let image=pics.items[j]
-    if image.image.is_none() || image.compressed.is_empty() || image.figure || room==0 {return .None}
+    // A scrolled-away GIF can still have a validated snapshot in the cache.
+    if image.compressed.is_empty() || image.figure || room==0 {return .None}
     let buf:Vec<u8> =Vec.filled(std.num.min(room,image.w*image.h*5+8192),0)
     let len=PictureHost.png(image.compressed,mut buf)
     if len==0 || len>buf.len() {return .None}

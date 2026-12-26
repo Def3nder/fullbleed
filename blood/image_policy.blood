@@ -61,3 +61,34 @@ priv fn remote_picture(host:str,alt:str,auto_load:bool,clicked:bool,pending:bool
     let status=if pending || fetch {"Loading…"} else if failed {"Retry"} else {"Load image"}
     PicturePlan {fetch,label:"$alt · $status ($host)"}
 }
+
+// A GIF's logical screen precedes all frame data. Reserve its aspect ratio
+// immediately so scrolling past unloaded animations doesn't shift the page.
+priv fn gif_canvas(header:[u8]) -> (u64,u64) {
+    if header.len()<10 {return (0,0)}
+    let magic=std.text.from_utf8_slice(header[0..6]) ?? return (0,0)
+    if magic!="GIF89a" && magic!="GIF87a" {return (0,0)}
+    let w=header[6].to_u64()+256*header[7].to_u64()
+    let h=header[8].to_u64()+256*header[9].to_u64()
+    if w==0 || h==0 || w>32768 || h>32768 || w*h>32000000 {return (0,0)}
+    (w,h)
+}
+
+priv fn local_gif(path:str) -> (u64,u64) needs {std.sys.Fs} {
+    if !std.text.ascii_lower_str(path).ends_with(".gif") {return (0,0)}
+    let fd=std.sys.Fs.open(path,.ReadNonBlockNoFollow) ?? return (0,0)
+    defer std.sys.Fs.close_quiet(move fd)
+    let info=std.sys.Fs.stat_fd(fd) ?? return (0,0)
+    if !(info.kind is .File) || info.len>image_bytes {return (0,0)}
+    let header=std.sys.Fs.read_exact_at(fd,0,10) ?? return (0,0)
+    gif_canvas(header)
+}
+
+test "GIF layout uses the logical screen before decoding and bounds malformed sizes" {
+    let header:Vec<u8> =[71,73,70,56,57,97,96,9,240,5]
+    let size=gif_canvas(header)
+    assert size.0==2400 && size.1==1520
+    assert gif_canvas(header[0..9]).0==0
+    header[7]=255
+    assert gif_canvas(header).0==0
+}

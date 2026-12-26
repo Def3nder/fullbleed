@@ -79,8 +79,7 @@ priv fn move_textures(mut p:LinuxPictures,mut old:ui.Window) needs {ui.WindowHos
         old.release_image(item.image)
         item.image=ui.ImageId.none()
         item.requested=true
-        item.w=0
-        item.h=0
+        item.visible=false
     }
     p.zoom=""
 }

@@ -54,6 +54,7 @@ if ! cmp -s workspace.blood staged.workspace || ! cmp -s ../fetch/package.lock s
    ! cmp -s ../../../linux/desktop_input.patch staged.patch ||
    ! cmp -s ../../../linux/activation.patch staged.activation ||
    ! cmp -s ../../../linux/window_frame.patch staged.frame ||
+   ! cmp -s ../../../linux/fractional.patch staged.fractional ||
    ! cmp -s ../../../linux/font_fallback.patch staged.fonts ||
    ! cmp -s ../../../linux/text_fragment.patch staged.fragment ||
    ! cmp -s ../../../linux/clipboard.patch staged.clipboard ||
@@ -85,6 +86,8 @@ if ! cmp -s workspace.blood staged.workspace || ! cmp -s ../fetch/package.lock s
     cp ../../../linux/surrounding.patch staged.surrounding
     cp ../../../linux/clipboard.patch staged.clipboard
     (cd ../../.. && git apply --directory=.build/linux/native linux/font_fallback.patch)
+    (cd ../../.. && git apply --directory=.build/linux/native linux/fractional.patch)
+    cp ../../../linux/fractional.patch staged.fractional
     cp ../../../linux/font_fallback.patch staged.fonts
     cp ../../../linux/text_fragment.patch staged.fragment
     cp ../../../linux/x11_ime.patch staged.ime

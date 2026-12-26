@@ -1,11 +1,14 @@
 namespace fullbleed
 
 priv extern service PictureHost {
+    fn supply(job:u64,bytes:[u8]) = "fb_picture_supply"
     fn start(data:[u8],source:u64,limit:u64) -> u64 = "fb_picture_start"
     fn poll(job:u64,cancel:u64,mut size:[u64]) -> u64 = "fb_picture_poll"
     fn source(job:u64,mut dst:[u8]) = "fb_picture_source"
     fn validate(src:[u8]) -> u64 = "fb_picture_validate"
     fn png(src:[u8],mut dst:[u8]) -> u64 = "fb_picture_png"
+    fn frame(job:u64,mut rgba:[u8]) = "fb_picture_frame"
+    fn advance(job:u64) = "fb_picture_advance"
     fn take(job:u64,mut rgba:[u8]) = "fb_picture_take"
 }
 
@@ -14,6 +17,11 @@ priv struct Picture {
     remote:bool
     figure:bool=false
     job:u64=0
+    visible:bool=false
+    entered:u64=0
+    lazy:bool=false
+    playing:bool=false
+    due:u64=0
     image:ui.ImageId=ui.ImageId.none()
     w:u64=0
     h:u64=0
@@ -30,6 +38,7 @@ priv struct LinuxPictures {
     roles:str=""
     zoom:str=""
     copy_hint:str=""
+    wake:u64=0
     items:Vec<Picture> =[]
     cancelled:Vec<u64> =[]
 }
@@ -61,14 +70,25 @@ priv fn picture_file(src:str,path:str,home:str) -> str {
     image_path(file,path)
 }
 
-priv fn start_picture(item:Picture,path:str,home:str,t:Theme) -> u64 needs {PictureHost,std.sys.Fs} {
+// Keep disk I/O and decoding off the input thread, with the same bounded
+// regular-file policy for the initial load and a later return to the image.
+@export("fb_picture_read")
+pub fn read_picture(job:u64,file:[u8]) {
+    provide {PictureHost,std.sys.SystemFs} {
+        let path=std.text.from_utf8_slice(file) ?? return
+        let bytes=std.sys.Fs.read_regular_bounded_nofollow(path,image_bytes) ?? return
+        PictureHost.supply(job,bytes)
+    }
+}
+
+priv fn start_picture(item:Picture,path:str,home:str,t:Theme) -> u64 needs {PictureHost} {
     if item.figure {return PictureHost.start(tint_figure(item.src,t),2,image_bytes)}
     if item.src.contains("\0") {return 0}
+    if !item.compressed.is_empty() {return PictureHost.start(item.compressed,0,image_bytes)}
     if item.remote {return PictureHost.start(item.src,1,image_bytes)}
     let file=picture_file(item.src,path,home)
     if file.is_empty() {return 0}
-    let bytes=std.sys.Fs.read_regular_bounded_nofollow(file,image_bytes) ?? return 0
-    PictureHost.start(bytes,0,image_bytes)
+    PictureHost.start(file,3,image_bytes)
 }
 
 priv fn picture_index(p:LinuxPictures,src:str) -> Option<u64> {
@@ -78,7 +98,7 @@ priv fn picture_index(p:LinuxPictures,src:str) -> Option<u64> {
 
 // Retain handles across text edits. A tab switch drops even matching paths
 // because relative links resolve from the active document.
-priv fn sync_pictures(mut p:LinuxPictures,page:Page,path:str,auto_load:bool,t:Theme,mut win:ui.Window) needs {ui.WindowHost} {
+priv fn sync_pictures(mut p:LinuxPictures,page:Page,path:str,home:str,auto_load:bool,t:Theme,mut win:ui.Window) needs {ui.WindowHost,std.sys.Fs} {
     let old=std.mem.take(mut p.items)
     let roles=figure_roles(t)
     if p.path!=path {p.zoom=""}
@@ -100,7 +120,11 @@ priv fn sync_pictures(mut p:LinuxPictures,page:Page,path:str,auto_load:bool,t:Th
                 }
             }
         }
-        if !keep {p.items.push(Picture {src:key.clone(),figure,remote:!figure && remote_source(run.arg)})}
+        if !keep {
+            let remote=!figure && remote_source(run.arg)
+            let dims=if figure || remote {(0u64,0u64)} else {local_gif(picture_file(key,path,home))}
+            p.items.push(Picture {src:key.clone(),figure,remote,lazy:dims.0!=0,w:dims.0,h:dims.1})
+        }
         if p.items.len()>=80 {break}
     }
     for item in old {
@@ -114,16 +138,33 @@ priv fn sync_pictures(mut p:LinuxPictures,page:Page,path:str,auto_load:bool,t:Th
     p.rev=page.generation
 }
 
-priv fn update_pictures(mut s:Linux,mut win:ui.Window) -> bool needs {PictureHost,ui.WindowHost,std.sys.Fs} {
+// Read the actual presented positions in either window after scrolling.
+// A zoomed picture remains active even when its attachment scrolls away.
+priv fn picture_visibility(mut p:LinuxPictures,scene:ui.Scene<Action>,tab:u64,detached:bool,top:f32,bottom:f32) {
+    let root=if detached {ui.key("desktop").child("main")} else {ui.key("desktop").child("main").child("body").child("panes")}
+    let viewport=scene.rect_of(root.child("preview$tab").child("preview")) ?? ui.Rect {x:0.0,y:top,w:0.0,h:bottom-top}
+    for item in mut p.items {item.visible=item.src==p.zoom}
+    if !p.zoom.is_empty() {return}
+    for mark in scene.picture_marks() {
+        if mark.1>=p.items.len() {continue}
+        let rect=scene.rect_of(mark.0) ?? continue
+        if rect.y<viewport.y+viewport.h && rect.y+rect.h>viewport.y {p.items[mark.1].visible=true}
+    }
+}
+
+priv fn update_pictures(mut s:Linux,mut win:ui.Window,now:u64) -> bool needs {PictureHost,ui.WindowHost,std.sys.Fs} {
     let auto_load=s.settings.prefs.remote_images
+    let layout=false
     if s.pictures.rev!=s.page.generation || s.pictures.path!=s.d.path || auto_load!=s.pictures.auto_load ||
         s.pictures.roles!=figure_roles(s.palette) {
-        sync_pictures(mut s.pictures,s.page,s.d.path,auto_load,s.palette,mut win)
+        layout=true
+        sync_pictures(mut s.pictures,s.page,s.d.path,s.home,auto_load,s.palette,mut win)
     }
     let show=s.syntax.menu.open || ((s.mode!="write" || s.picture_pane) && !s.syntax.blocks.is_empty())
-    let redraw=update_badges(mut s.pictures.badges,show,s.syntax.rows,mut win)
+    let redraw=update_badges(mut s.pictures.badges,show,s.syntax.rows,mut win) || layout
+    s.pictures.wake=0
     if s.pictures.items.is_empty() && s.pictures.cancelled.is_empty() {return redraw}
-    let size:Vec<u64> =[0,0,0]
+    let size:Vec<u64> =[0,0,0,0]
     let i=s.pictures.cancelled.len()
     while i>0 {
         i-=1
@@ -135,46 +176,103 @@ priv fn update_pictures(mut s:Linux,mut win:ui.Window) -> bool needs {PictureHos
     let used=0u64
     let cached=0u64
     let pending=s.pictures.cancelled.len()
-    for item in s.pictures.items {
-        used+=item.w*item.h*4
+    for item in mut s.pictures.items {
+        if item.lazy && !item.visible {
+            if item.job!=0 {s.pictures.cancelled.push(item.job);pending+=1}
+            if !item.image.is_none() {win.release_image(item.image);redraw=true}
+            item.image=ui.ImageId.none()
+            item.job=0
+            item.playing=false
+            item.due=0
+            item.entered=0
+        }
+        if !item.image.is_none() {used+=item.w*item.h*4}
         cached+=item.compressed.len()
-        if item.job!=0 {pending+=1}
+        if item.job!=0 && !item.playing {pending+=1}
     }
     for item in mut s.pictures.items {
+        if item.lazy && !item.visible {continue}
+        if item.playing && item.due!=0 {
+            if !item.visible {continue}
+            if now<item.due {
+                if s.pictures.wake==0 || item.due<s.pictures.wake {s.pictures.wake=item.due}
+                continue
+            }
+            PictureHost.advance(item.job)
+            item.due=0
+        }
         if item.job==0 {
             if pending>=2 || !item.image.is_none() || item.failed || (s.mode=="write" && !s.picture_pane) {continue}
-            if item.remote && !auto_load && !item.requested {continue}
+            if item.remote && !auto_load && !item.requested && item.compressed.is_empty() {continue}
+            // Skip transient images swept past during fast wheel scrolling.
+            if item.lazy && !item.requested {
+                if item.entered==0 {item.entered=now}
+                let ready=item.entered+45000000
+                if now<ready {
+                    if s.pictures.wake==0 || ready<s.pictures.wake {s.pictures.wake=ready}
+                    continue
+                }
+            }
             item.job=start_picture(item,s.d.path,s.home,s.palette)
             item.failed=item.job==0
             item.requested=false
-            if !item.failed {pending+=1}
+            if !item.failed {pending+=1;s.pictures.wake=now+10000000}
             redraw=true
             continue
         }
         size[0]=0
         size[1]=0
         size[2]=0
-        if PictureHost.poll(item.job,0,mut size)==0 {continue}
+        size[3]=0
+        if PictureHost.poll(item.job,0,mut size)==0 {
+            s.pictures.wake=now+10000000
+            continue
+        }
         let bytes=size[0]*size[1]*4
-        let keep=bytes>0 && used+bytes<=96*1024*1024
+        let keep=bytes>0 && (!item.image.is_none() || used+bytes<=96*1024*1024)
         let rgba:Vec<u8> =Vec.filled(if keep {bytes} else {0},0)
         // Restrict export to images actually loaded in this tab. Retaining
         // their compressed bytes avoids rereading changed files or fetching
         // remote resources a second time. No disk cache or extra RGBA copy.
-        if keep && size[2]>0 && cached+size[2]<=12*1024*1024 {
+        if keep && item.compressed.is_empty() && size[2]>0 && cached+size[2]<=12*1024*1024 {
             item.compressed=Vec.filled(size[2],0u8)
             PictureHost.source(item.job,mut item.compressed)
             cached+=size[2]
         }
-        PictureHost.take(item.job,mut rgba)
-        item.job=0
-        pending-=1
-        if keep {item.image=win.upload_image(rgba,size[0],size[1])}
+        if !item.playing {pending-=1}
+        if keep && size[3]!=0 {
+            PictureHost.frame(item.job,mut rgba)
+            item.playing=true
+            item.lazy=!item.remote || !item.compressed.is_empty()
+            item.due=now+size[3]*1000000
+            if s.pictures.wake==0 || item.due<s.pictures.wake {s.pictures.wake=item.due}
+        } else {
+            PictureHost.take(item.job,mut rgba)
+            item.playing=false
+            item.job=0
+        }
+        if keep {
+            let first=item.image.is_none()
+            let texture=if first {win.upload_image(rgba,size[0],size[1])}
+                else {win.replace_image(item.image,rgba,size[0],size[1])}
+            if !texture.is_none() {
+                if first {used+=bytes}
+                if item.w!=size[0] || item.h!=size[1] {layout=true}
+                item.image=texture
+                item.w=size[0]
+                item.h=size[1]
+            }
+        }
         item.failed=item.image.is_none()
-        if !item.failed {used+=bytes;item.w=size[0];item.h=size[1]}
+        if item.failed && item.job!=0 {
+            s.pictures.cancelled.push(item.job)
+            item.job=0
+            item.playing=false
+            item.due=0
+        }
         redraw=true
     }
-    if redraw {s.visual.width=0.0}
+    if layout {s.visual.width=0.0}
     redraw
 }
 
@@ -209,7 +307,7 @@ priv fn picture_action(mut s:Linux,a:Action,win:ui.Window) -> bool needs {Pictur
 priv fn picture_size(p:LinuxPictures,src:str,w:f32,h:f32) -> ui.Size {
     if picture_index(p,src) is .Some(i) {
         let item=p.items[i]
-        if !item.image.is_none() {
+        if item.w>0 && item.h>0 {
             let factor=std.num.min(1.0f32,std.num.min(w/item.w.to_f32(),h/item.h.to_f32()))
             return ui.Size {w:factor*item.w.to_f32(),h:factor*item.h.to_f32()}
         }
@@ -222,6 +320,7 @@ priv fn picture_view(mut v:ui.View<Action>,p:LinuxPictures,r:Run,t:Theme,size:ui
     let src=if r.kind=="image" {r.arg} else {r.rendered}
     if picture_index(p,src) is .Some(i) {
         let item=p.items[i]
+        if item.lazy || item.playing || item.job!=0 {v.picture_mark(i)}
         if interactive {v.on_click(Action {op:"picture",text:src.clone()})}
         if !item.image.is_none() {v.image("image",size,item.image);return}
         status=if item.failed {"Retry"} else if item.remote && !p.auto_load && item.job==0 {"Load image"} else {"Loading…"}

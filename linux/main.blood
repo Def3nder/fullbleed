@@ -371,7 +371,7 @@ priv fn run_linux(move d:Draft,paths:Vec<str>) -> u8 needs {std.sys.Fs,ui.Window
         } else if s.settings.prefs.theme!="System" {check_at=0}
         if s.logo_job!=0 && poll_logo(mut s,mut win) {scene.invalidate()}
         refresh(mut s,vp.w,vp.h,false)
-        let images=if s.picture_pane {update_pictures(mut s,mut pane)} else {update_pictures(mut s,mut win)}
+        let images=if s.picture_pane {update_pictures(mut s,mut pane,now)} else {update_pictures(mut s,mut win,now)}
         if images {scene.invalidate()}
         if s.mode=="visual" {visual_refresh(mut s,win,vp.w,vp.h,false)}
         queue_drops(mut s)
@@ -448,7 +448,7 @@ priv fn run_linux(move d:Draft,paths:Vec<str>) -> u8 needs {std.sys.Fs,ui.Window
             refresh(mut s,vp.w,vp.h,reveal)
             if format_on_exit(mut s,a.op,previous_rev) {refresh(mut s,vp.w,vp.h,reveal)}
             // Two tabs can use identical relative URLs in different folders.
-            if !s.picture_pane && s.pictures.path!=s.d.path {let _=update_pictures(mut s,mut win)}
+            if !s.picture_pane && s.pictures.path!=s.d.path {let _=update_pictures(mut s,mut win,now)}
             if s.mode=="visual" {visual_refresh(mut s,win,vp.w,vp.h,reveal)}
             s.tabs.switched=false
         }
@@ -496,10 +496,17 @@ priv fn run_linux(move d:Draft,paths:Vec<str>) -> u8 needs {std.sys.Fs,ui.Window
                 secondary.invalidate()
             }
         }
+        if !s.pictures.items.is_empty() {
+            if s.picture_pane {picture_visibility(mut s.pictures,secondary,s.tabs.id,true,s.external_frame.height,s.pane_h+s.external_frame.height)}
+            else {picture_visibility(mut s.pictures,scene,s.tabs.id,false,s.frame.height+content_top(s),vp.h+s.frame.height-42.0)}
+        }
         preferences_frame(mut s,mut preferences,mut pref_scene,mut events.slice_mut(0,48),!changes.is_empty() || !batch.is_empty())
         let wait:u64=if scene.wants_frame_now() || !s.pending.is_empty() || !s.settings.pending.is_empty() {0}
             else if s.scroll.edge.last!=0 || (s.selection.dragging && s.panes.drag_at!=0) {16}
             else if pane.is_open() || preferences.is_open() || s.channel.client>=0 {12} else {75}
+        if s.pictures.wake!=0 && wait>0 {
+            wait=if s.pictures.wake<=now {0} else {std.num.min(wait,(s.pictures.wake-now)/1000000+1)}
+        }
         if !poll_editor(mut s,mut win,wait,mut events.slice_mut(0,48),mut scene,false) {
             s.pending.push(Action {op:"quit"})
         }

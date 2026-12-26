@@ -9,7 +9,9 @@
 typedef struct {
     GByteArray *input;
     GdkPixbuf *result;
-    char *url;
+    GdkPixbufAnimationIter *frames;
+    gint delay;
+    char *url, *path;
     guint limit;
     gint done, cancelled, invalid;
     gboolean figure;
@@ -84,6 +86,27 @@ static void bounds(GdkPixbufLoader *loader, int w, int h, Picture *p) {
     }
 }
 
+// The GIF loader can ignore size-prepared. Normalize the composited
+// frame before crossing the bridge, including when copying a still PNG.
+static GdkPixbuf *raster(GdkPixbuf *buf, int limit) {
+    if (!buf) return NULL;
+    int w=gdk_pixbuf_get_width(buf), h=gdk_pixbuf_get_height(buf), side=MAX(w,h);
+    if (w<1 || h<1 || side>32768 || (long)w*h>32000000) return NULL;
+    GdkPixbuf *scaled=side>limit ? gdk_pixbuf_scale_simple(buf,MAX(1,w*limit/side),MAX(1,h*limit/side),
+        GDK_INTERP_NEAREST) : g_object_ref(buf);
+    if (!scaled || gdk_pixbuf_get_has_alpha(scaled)) return scaled;
+    GdkPixbuf *rgba=gdk_pixbuf_add_alpha(scaled,FALSE,0,0,0);
+    g_object_unref(scaled);
+    return rgba;
+}
+
+// GdkPixbuf maintains disposal, transparency, timing and finite loop counts.
+// The iterator owns the animation and is touched by one worker at a time.
+static void sample(Picture *p) {
+    p->result=raster(gdk_pixbuf_animation_iter_get_pixbuf(p->frames),1536);
+    p->delay=gdk_pixbuf_animation_iter_get_delay_time(p->frames);
+}
+
 // Only FullBleed's own generated artwork can reach the SVG loader. Files
 // and network responses always go through the explicit raster allowlist.
 static const char *decode(Picture *p) {
@@ -103,9 +126,11 @@ static const char *decode(Picture *p) {
     g_signal_connect(loader,"size-prepared",G_CALLBACK(bounds),p);
     gboolean ok = gdk_pixbuf_loader_write(loader,data,len,NULL);
     if (gdk_pixbuf_loader_close(loader,NULL) && ok && !p->invalid) {
-        GdkPixbuf *buf = gdk_pixbuf_loader_get_pixbuf(loader);
-        if (buf && gdk_pixbuf_get_width(buf) <= 2048 && gdk_pixbuf_get_height(buf) <= 2048)
-            p->result = gdk_pixbuf_get_has_alpha(buf) ? g_object_ref(buf) : gdk_pixbuf_add_alpha(buf,FALSE,0,0,0);
+        GdkPixbufAnimation *anim=!strcmp(type,"gif") ? gdk_pixbuf_loader_get_animation(loader) : NULL;
+        if (p->limit && anim && !gdk_pixbuf_animation_is_static_image(anim))
+            p->frames=gdk_pixbuf_animation_get_iter(anim,NULL);
+        if (p->frames) sample(p);
+        else p->result=raster(gdk_pixbuf_loader_get_pixbuf(loader),2048);
     }
     g_object_unref(loader);
     return p->result ? type : NULL;
@@ -124,26 +149,36 @@ uint64_t fb_picture_validate(const guint8 *data, uint64_t len) {
            !strcmp(type,"webp") ? 3 : !strcmp(type,"gif") ? 4 : 5;
 }
 
-static gpointer worker(gpointer arg) {
+extern void fb_picture_read(uint64_t, const guint8 *, uint64_t);
+
+void fb_picture_supply(Picture *p, const guint8 *bytes, uint64_t len) {
+    if (len<=p->limit && !g_atomic_int_get(&p->cancelled)) g_byte_array_append(p->input,bytes,len);
+}
+
+static void worker(gpointer arg, gpointer unused) {
     Picture *p = arg;
+    (void)unused;
+    if (p->path && !g_atomic_int_get(&p->cancelled)) fb_picture_read((uintptr_t)p,(guint8 *)p->path,strlen(p->path));
+    g_free(p->path);
     if ((!p->url || fetch(p)) && !g_atomic_int_get(&p->cancelled)) decode(p);
     if (!p->result || p->figure) g_clear_pointer(&p->input,g_byte_array_unref);
     g_free(p->url);
     g_atomic_int_set(&p->done,1);
-    return NULL;
 }
 
 uint64_t fb_picture_start(const guint8 *data, uint64_t len, uint64_t source, uint64_t limit) {
     if (!len || len > limit || limit > G_MAXUINT) return 0;
+    static GThreadPool *pool;
+    if (!pool) pool=g_thread_pool_new(worker,NULL,2,FALSE,NULL);
+    if (!pool) return 0;
     Picture *p = g_new0(Picture,1);
     p->limit = limit;
     p->input = g_byte_array_new();
     p->figure = source == 2;
     if (source == 1) p->url = g_strndup((const char *)data,len);
+    else if (source == 3) p->path = g_strndup((const char *)data,len);
     else g_byte_array_append(p->input,data,len);
-    GThread *thread = g_thread_try_new("image",worker,p,NULL);
-    if (!thread) {g_byte_array_unref(p->input);g_free(p->url);g_free(p);return 0;}
-    g_thread_unref(thread);
+    g_thread_pool_push(pool,p,NULL);
     return (uintptr_t)p;
 }
 
@@ -154,6 +189,7 @@ uint64_t fb_picture_poll(Picture *p, uint64_t cancel, uint64_t *size, uint64_t n
         size[0] = gdk_pixbuf_get_width(p->result);
         size[1] = gdk_pixbuf_get_height(p->result);
         if (n>=3) size[2] = p->input ? p->input->len : 0;
+        if (n>=4) size[3] = p->frames && p->delay>=0 ? MAX(33,p->delay) : 0;
     }
     return 1;
 }
@@ -180,8 +216,7 @@ uint64_t fb_picture_png(const guint8 *src, uint64_t len, guint8 *dst, uint64_t c
     return n;
 }
 
-// Exactly one take follows a completed poll, even for discarded work.
-void fb_picture_take(Picture *p, guint8 *rgba, uint64_t capacity) {
+static void consume(Picture *p, guint8 *rgba, uint64_t capacity) {
     g_clear_pointer(&p->input,g_byte_array_unref);
     if (p->result) {
         int stride = gdk_pixbuf_get_rowstride(p->result), row = gdk_pixbuf_get_width(p->result)*4;
@@ -190,7 +225,35 @@ void fb_picture_take(Picture *p, guint8 *rgba, uint64_t capacity) {
         if (capacity == (uint64_t)row*h) {
             for (int i=0;i<h;i++) memcpy(rgba+row*i,pixels+stride*i,row);
         }
-        g_object_unref(p->result);
+        g_clear_object(&p->result);
     }
+}
+
+// A retained iterator stays idle until Blood schedules the next frame.
+void fb_picture_frame(Picture *p, guint8 *rgba, uint64_t capacity) {
+    consume(p,rgba,capacity);
+}
+
+static void advance(gpointer data, gpointer unused) {
+    Picture *p=data;
+    (void)unused;
+    if (!g_atomic_int_get(&p->cancelled)) {
+        gdk_pixbuf_animation_iter_advance(p->frames,NULL);
+        sample(p);
+    }
+    g_atomic_int_set(&p->done,1);
+}
+
+void fb_picture_advance(Picture *p) {
+    static GThreadPool *pool;
+    if (!pool) pool=g_thread_pool_new(advance,NULL,2,FALSE,NULL);
+    g_atomic_int_set(&p->done,0);
+    if (pool) g_thread_pool_push(pool,p,NULL);
+    else g_atomic_int_set(&p->done,1);
+}
+
+void fb_picture_take(Picture *p, guint8 *rgba, uint64_t capacity) {
+    consume(p,rgba,capacity);
+    g_clear_object(&p->frames);
     g_free(p);
 }
