@@ -18,7 +18,7 @@ if ! cmp -s blood/package.lock "$root/staged.lock" || ! cmp -s mac/frame.patch "
     awk -F'"' '/hash: "blake3:/ {sub(/^blake3:/,"",$2); hash=$2} /path: "pkg\// {print hash,$2}' blood/package.lock |
     while read -r hash dir; do
         case "$dir" in
-            pkg/abi|pkg/yaml|pkg/regex|pkg/ui|pkg/ui/authority|pkg/ui/doc|pkg/ui/handoff|pkg/ui/render_plan|pkg/ui/tokens) ;;
+            pkg/abi|pkg/color|pkg/gpu|pkg/motion|pkg/yaml|pkg/regex|pkg/ui|pkg/ui/authority|pkg/ui/doc|pkg/ui/handoff|pkg/ui/render_plan|pkg/ui/tokens) ;;
             *) exit 1 ;;
         esac
         mkdir -p "$root/$dir"
@@ -34,8 +34,8 @@ if ! cmp -s blood/package.lock "$root/staged.lock" || ! cmp -s mac/frame.patch "
 fi
 cat > "$root/workspace.blood" <<'END'
 Workspace {
-    toolchain: "0.0.23"
-    members: ["pkg/abi","pkg/yaml","pkg/regex","pkg/ui/authority","pkg/ui/doc",
+    toolchain: "0.0.24"
+    members: ["pkg/abi","pkg/color","pkg/gpu","pkg/motion","pkg/yaml","pkg/regex","pkg/ui/authority","pkg/ui/doc",
         "pkg/ui/handoff","pkg/ui/render_plan","pkg/ui/tokens","pkg/ui","app"]
 }
 END

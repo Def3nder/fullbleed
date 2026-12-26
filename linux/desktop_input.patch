@@ -1,7 +1,6 @@
-diff -U1 -r a/pkg/ui/linux/shell_linux.c b/pkg/ui/linux/shell_linux.c
 --- a/pkg/ui/linux/shell_linux.c
 +++ b/pkg/ui/linux/shell_linux.c
-@@ -695,2 +695,29 @@
+@@ -696,2 +696,29 @@
  #ifdef UI_LINUX_SHELL_UNITY
 +// Desktop events and polling are on the UI thread. One pending drop
 +// survives until Blood has validated and consumed its URI list.
@@ -31,20 +30,19 @@ diff -U1 -r a/pkg/ui/linux/shell_linux.c b/pkg/ui/linux/shell_linux.c
 +    return n;
 +}
  #include "wayland_linux.c"
-@@ -2243,2 +2270,6 @@
+@@ -2246,2 +2273,6 @@
      if (fabsf(next_ui - ui_scale_of(s)) < 0.0005f) return 1u;
 +    // Zoom the contents within the existing desktop frame.
 +    float factor = ui_scale_of(s) / next_ui;
 +    uint32_t w = (uint32_t)lroundf(fmaxf(s->min_w_pt, s->w_pt * factor));
 +    uint32_t h = (uint32_t)lroundf(fmaxf(s->min_h_pt, s->h_pt * factor));
      s->ui_scale = next_ui;
-@@ -2246,4 +2277,3 @@
+@@ -2249,4 +2280,3 @@
      sync_x11_min_size(s);
 -    configure_x11_window_size(s);
 -    resize_gpu_for_shell(s);
 +    set_size(s, w, h);
      return 1u;
-diff -U1 -r a/pkg/ui/linux/shell_linux.h b/pkg/ui/linux/shell_linux.h
 --- a/pkg/ui/linux/shell_linux.h
 +++ b/pkg/ui/linux/shell_linux.h
 @@ -170,2 +170,4 @@
@@ -52,22 +50,21 @@ diff -U1 -r a/pkg/ui/linux/shell_linux.h b/pkg/ui/linux/shell_linux.h
 +    UiImeCursor                       ti_cursor;
 +    bool                              ti_entered, ti_enabled;
      bool                              ti_pending_preedit;
-diff -U1 -r a/pkg/ui/linux/wayland_linux.c b/pkg/ui/linux/wayland_linux.c
 --- a/pkg/ui/linux/wayland_linux.c
 +++ b/pkg/ui/linux/wayland_linux.c
-@@ -65,2 +65,3 @@
+@@ -67,2 +67,3 @@
  typedef struct WlClipOffer {
 +    bool uri_list;
      struct wl_data_offer *offer;
-@@ -80,2 +81,3 @@
+@@ -82,2 +83,3 @@
      struct wl_data_offer          *dnd_offer;
 +    bool dnd_uri;
      WlClipOffer                    pending_offers[WL_CLIP_PENDING_CAP];
-@@ -203,2 +205,3 @@
+@@ -205,2 +207,3 @@
          if (cs->pending_offers[i].offer == offer) {
 +            if (!strcmp(mime, "text/uri-list")) cs->pending_offers[i].uri_list = true;
              wl_clip_record_mime(cs->pending_offers[i].mime, WL_CLIP_MIME_CAP, &cs->pending_offers[i].rank, mime);
-@@ -256,5 +259,8 @@
+@@ -258,5 +261,8 @@
      cs->dnd_offer = id;
 +    cs->dnd_uri = false;
      if (id) {
@@ -77,7 +74,7 @@ diff -U1 -r a/pkg/ui/linux/wayland_linux.c b/pkg/ui/linux/wayland_linux.c
 -        wl_data_offer_accept(id, ser, NULL);
 +        wl_data_offer_accept(id, ser, cs->dnd_uri ? "text/uri-list" : NULL);
      }
-@@ -273,3 +279,9 @@
+@@ -275,3 +281,9 @@
  }
 -static void wl_clip_dd_drop(void *d, struct wl_data_device *dev) { (void)d; (void)dev; }
 +static uint64_t wl_offer_read(LinuxShell *s, WlClipState *cs, struct wl_data_offer *offer, const char *mime, uint8_t *out, uint64_t cap);
@@ -88,13 +85,25 @@ diff -U1 -r a/pkg/ui/linux/wayland_linux.c b/pkg/ui/linux/wayland_linux.c
 +        wl_offer_read((LinuxShell *)cs->owner, NULL, cs->dnd_offer, "text/uri-list", NULL, 0);
 +}
 
-@@ -578,2 +590,5 @@
-         push_point(s, s->ptr_down ? EV_DOWN : EV_UP, xkb_mods(s->xkb_st), s->ptr_x, s->ptr_y);
-+    } else if (button == 0x111u || button == 0x112u) {
-+        uint32_t mods = xkb_mods(s->xkb_st) | ((button - 0x110u) << 16);
-+        push_point(s, state == WL_POINTER_BUTTON_STATE_PRESSED ? EV_DOWN : EV_UP, mods, s->ptr_x, s->ptr_y);
-     }
-@@ -767,3 +782,8 @@
+@@ -384,3 +396,3 @@
+
+-static uint8_t *wl_clip_read_fd(int fd, size_t *out_len) {
++static uint8_t *wl_clip_read_fd(int fd, size_t limit, size_t *out_len) {
+     if (out_len) *out_len = 0u;
+@@ -401,3 +413,3 @@
+                 if (mono_ns() >= hard_end) break;
+-                if (got_len == WL_CLIP_MAX) {
++                if (got_len == limit) {
+                     uint8_t extra = 0u;
+@@ -411,5 +423,5 @@
+                 }
+-                if (got_cap < WL_CLIP_MAX && got_cap - got_len < 4096u) {
++                if (got_cap < limit && got_cap - got_len < 4096u) {
+                     size_t ncap = got_cap > 0u ? got_cap * 2u : 4096u;
+-                    if (ncap > WL_CLIP_MAX) ncap = WL_CLIP_MAX;
++                    if (ncap > limit) ncap = limit;
+                     uint8_t *nbuf = realloc(tmp, ncap);
+@@ -898,3 +910,8 @@
  static void ti_enter(void *d, struct zwp_text_input_v3 *ti, struct wl_surface *surf) {
 -    (void)d; (void)ti; (void)surf;
 +    LinuxShell *s = d;
@@ -104,20 +113,20 @@ diff -U1 -r a/pkg/ui/linux/wayland_linux.c b/pkg/ui/linux/wayland_linux.c
 +    // compositor forgets all client state at leave, even with no redraw.
 +    if (s->ti_cursor.active) wayland_sync_ime_cursor(s, s->ti_cursor);
  }
-@@ -772,2 +792,4 @@
+@@ -903,2 +920,4 @@
      LinuxShell *s = d;
 +    s->ti_entered = false;
 +    s->ti_enabled = false;
      s->ti_pending_preedit = false;
-@@ -786,2 +808,3 @@
+@@ -917,2 +936,3 @@
      LinuxShell *s = d;
 +    if (!s->ti_enabled) return;
      ti_copy_str(s->ti_preedit_pend, &s->ti_preedit_pend_len, text);
-@@ -794,2 +817,3 @@
+@@ -925,2 +945,3 @@
      LinuxShell *s = d;
 +    if (!s->ti_enabled) return;
      ti_copy_str(s->ti_commit_pend, &s->ti_commit_pend_len, text);
-@@ -1344,5 +1368,12 @@
+@@ -1475,5 +1496,12 @@
      if (!s->ti) return 0u;
 -    if (next.active != 0u) {
 +    bool active = next.active != 0u;
@@ -132,12 +141,12 @@ diff -U1 -r a/pkg/ui/linux/wayland_linux.c b/pkg/ui/linux/wayland_linux.c
 +        if (!s->ti_enabled) zwp_text_input_v3_enable(s->ti);
 +        s->ti_enabled = true;
          float cx = isfinite(next.x) ? fminf(fmaxf(next.x * ui_sc, -1000000.0f), 1000000.0f) : 0.0f;
-@@ -1358,2 +1389,4 @@
+@@ -1489,2 +1517,4 @@
      } else {
 +        s->ti_enabled = false;
 +        s->ti_pending_preedit = s->ti_pending_commit = false;
          zwp_text_input_v3_disable(s->ti);
-@@ -1443,2 +1476,7 @@
+@@ -1574,2 +1604,7 @@
      if (!cs->sel_offer || cs->sel_mime[0] == '\0') return 0uLL;
 +    return wl_offer_read(s, cs, cs->sel_offer, cs->sel_mime, out, cap);
 +}
@@ -145,30 +154,24 @@ diff -U1 -r a/pkg/ui/linux/wayland_linux.c b/pkg/ui/linux/wayland_linux.c
 +static uint64_t wl_offer_read(LinuxShell *s, WlClipState *cs, struct wl_data_offer *offer, const char *mime, uint8_t *out, uint64_t cap) {
 +    const size_t limit = cs ? WL_CLIP_MAX : FB_DROP_MAX;
      int fds[2];
-@@ -1451,3 +1489,3 @@
+@@ -1582,3 +1617,3 @@
      }
 -    wl_data_offer_receive(cs->sel_offer, cs->sel_mime, fds[1]);
 +    wl_data_offer_receive(offer, mime, fds[1]);
      close(fds[1]);
-@@ -1477,3 +1515,3 @@
-             for (;;) {
--                if (got_len == WL_CLIP_MAX) {
-+                if (got_len == limit) {
-                     uint8_t extra = 0u;
-@@ -1489,3 +1527,3 @@
-                     size_t ncap = got_cap > 0u ? got_cap * 2u : 4096u;
--                    if (ncap > WL_CLIP_MAX) ncap = WL_CLIP_MAX;
-+                    if (ncap > limit) ncap = limit;
-                     uint8_t *nbuf = realloc(tmp, ncap);
-@@ -1518,2 +1556,7 @@
-     }
+@@ -1586,3 +1621,3 @@
+     size_t got_len = 0u;
+-    uint8_t *tmp = wl_clip_read_fd(fds[0], &got_len);
++    uint8_t *tmp = wl_clip_read_fd(fds[0], limit, &got_len);
+     close(fds[0]);
+@@ -1591,2 +1626,7 @@
+         return 0uLL;
++    }
 +    if (!cs) {
 +        fb_queue_drop(tmp, got_len);
 +        free(tmp);
 +        return 0;
-+    }
-     if (!out || cap == 0uLL) {
-diff -U1 -r a/pkg/ui/linux/x11_linux.c b/pkg/ui/linux/x11_linux.c
+     }
 --- a/pkg/ui/linux/x11_linux.c
 +++ b/pkg/ui/linux/x11_linux.c
 @@ -168,2 +168,6 @@
@@ -194,7 +197,7 @@ diff -U1 -r a/pkg/ui/linux/x11_linux.c b/pkg/ui/linux/x11_linux.c
 +        uint32_t version = 5;
 +        xcb_change_property(s->xcb, XCB_PROP_MODE_REPLACE, s->xwin, intern(s->xcb, "XdndAware"), XCB_ATOM_ATOM, 32, 1, &version);
      }
-@@ -1273,2 +1290,42 @@
+@@ -1282,2 +1299,42 @@
 
 +static void dnd_reply(LinuxShell *s, X11ClipState *cs, bool done, bool ok) {
 +    xcb_client_message_event_t msg = {.response_type = XCB_CLIENT_MESSAGE, .format = 32,
@@ -237,19 +240,11 @@ diff -U1 -r a/pkg/ui/linux/x11_linux.c b/pkg/ui/linux/x11_linux.c
 +}
 +
  UI_LINUX_INTERNAL void pump_x11(LinuxShell *s) {
-@@ -1282,2 +1339,3 @@
+@@ -1291,2 +1348,3 @@
              const xcb_client_message_event_t *cm = (const xcb_client_message_event_t *)ev;
 +            if (cs) dnd_message(s, cs, cm);
              if (s->wm_protocols != XCB_ATOM_NONE && s->wm_delete != XCB_ATOM_NONE
-@@ -1351,4 +1409,5 @@
-                 const xcb_button_press_event_t *bp = (const xcb_button_press_event_t *)ev;
--                if (bp->detail == 1) {
--                    push_point(s, type == XCB_BUTTON_PRESS ? EV_DOWN : EV_UP, x11_pointer_mods(s, bp->state),
-+                if (bp->detail >= 1 && bp->detail <= 3) {
-+                    uint32_t button = bp->detail == 1 ? 0 : bp->detail == 2 ? 2 : 1;
-+                    push_point(s, type == XCB_BUTTON_PRESS ? EV_DOWN : EV_UP, x11_pointer_mods(s, bp->state) | (button << 16),
-                                bp->event_x / effective_scale(s), bp->event_y / effective_scale(s));
-@@ -1381,2 +1440,10 @@
+@@ -1391,2 +1449,10 @@
              const xcb_selection_notify_event_t *sn = (const xcb_selection_notify_event_t *)ev;
 +            if (cs && cs->dnd_wait && sn->selection == cs->dnd_sel && sn->target == cs->dnd_uri && sn->requestor == s->xwin) {
 +                xcb_get_property_reply_t *r = sn->property != cs->dnd_prop ? NULL : xcb_get_property_reply(s->xcb,
@@ -260,7 +255,6 @@ diff -U1 -r a/pkg/ui/linux/x11_linux.c b/pkg/ui/linux/x11_linux.c
 +                dnd_reply(s, cs, true, ok);
 +            }
              if (cs && cs->reading && sn->selection == cs->atom_clipboard && sn->requestor == s->xwin && sn->target == cs->read_target) {
-diff -U1 -r a/pkg/ui/linux/ui_linux.h b/pkg/ui/linux/ui_linux.h
 --- a/pkg/ui/linux/ui_linux.h
 +++ b/pkg/ui/linux/ui_linux.h
 @@ -25,2 +25,16 @@
@@ -280,7 +274,6 @@ diff -U1 -r a/pkg/ui/linux/ui_linux.h b/pkg/ui/linux/ui_linux.h
 +    return 0;
 +}
 
-diff -U1 -r a/pkg/ui/linux/text_linux.c b/pkg/ui/linux/text_linux.c
 --- a/pkg/ui/linux/text_linux.c
 +++ b/pkg/ui/linux/text_linux.c
 @@ -108,3 +108,3 @@
@@ -311,26 +304,25 @@ diff -U1 -r a/pkg/ui/linux/text_linux.c b/pkg/ui/linux/text_linux.c
 -        if (fb && !fb->used) fb = get_font(t, FALLBACK_SLOT, tr->size_milli);
 +        if (fb && !fb->used) fb = get_font(t, fallback, tr->size_milli);
          if (fb == f) fb = NULL;
-diff -U1 -r a/pkg/ui/linux/wgpu_linux.c b/pkg/ui/linux/wgpu_linux.c
 --- a/pkg/ui/linux/wgpu_linux.c
 +++ b/pkg/ui/linux/wgpu_linux.c
-@@ -2233,3 +2233,3 @@
+@@ -2267,3 +2267,3 @@
      MeasureFaceFile   sys_faces[UI_FACE_USER];
 -    MeasureFaceFile   fallback;
 +    MeasureFaceFile   fallback, cjk;
      MeasureRegFace    reg_faces[MEASURE_REG_CAP];
-@@ -2331,2 +2331,3 @@
+@@ -2365,2 +2365,3 @@
      }
 +    ui_measure_fc_find(FC_FAMILY, "Noto Sans CJK JP", FC_WEIGHT_REGULAR, true, &g_measure.cjk);
      if (!g_measure.sys_faces[0].set) {
-@@ -2540,3 +2541,5 @@
+@@ -2574,3 +2575,5 @@
 
 -    MeasureSizedFont *fb = ui_measure_get_sized_locked(&g_measure.fallback, px_q4);
 +    const MeasureFaceFile *fallback = g_measure.cjk.set && fb_cjk_run(text, text_len)
 +        ? &g_measure.cjk : &g_measure.fallback;
 +    MeasureSizedFont *fb = ui_measure_get_sized_locked(fallback, px_q4);
      MeasureSizedFont *f = ui_measure_get_sized_locked(ff, px_q4);
-@@ -2546,4 +2549,4 @@
+@@ -2580,4 +2583,4 @@
      }
 -    if (fb && (!fb->used || fb->px_q4 != px_q4 || fb->path_hash != g_measure.fallback.path_hash ||
 -               fb->face_ix != g_measure.fallback.face_ix || strcmp(fb->path, g_measure.fallback.path) != 0)) {

@@ -1,8 +1,7 @@
 #!/bin/sh
 set -eu
 
-# Blood 0.0.23 rejects pkg/ui's ELF inline assembly in external packages.
-# Build it as a workspace member from the same verified, locked sources.
+# Stage pkg/ui as a workspace member for FullBleed's desktop patches.
 # Only the generated workspace is writable. Never patch the package cache.
 root=.build/linux
 workspace=$root/native
@@ -39,18 +38,18 @@ Package {
             libs: ["lzma","gdk_pixbuf-2.0","gobject-2.0","glib-2.0","gio-2.0","dl","atk-bridge-2.0","atk-1.0"]
         }
     }}
-    deps: [Dep { name: "ui", allow_ffi: true }, Dep { name: "ui.doc" }, Dep { name: "yaml" }, Dep { name: "regex" }]
+    deps: [Dep { name: "motion" }, Dep { name: "ui", allow_ffi: true }, Dep { name: "ui.doc" }, Dep { name: "yaml" }, Dep { name: "regex" }]
 }
 END
 cat > workspace.blood <<'END'
 Workspace {
-    toolchain: "0.0.23"
-    members: ["pkg/abi","pkg/yaml","pkg/regex","pkg/ui/authority","pkg/ui/doc",
+    toolchain: "0.0.24"
+    members: ["pkg/abi","pkg/color","pkg/gpu","pkg/motion","pkg/yaml","pkg/regex","pkg/ui/authority","pkg/ui/doc",
         "pkg/ui/handoff","pkg/ui/render_plan","pkg/ui/tokens","pkg/ui","app"]
 }
 END
 
-# Keep desktop input support local to the generated 0.0.23 host.
+# Keep desktop input support local to the generated host.
 if ! cmp -s workspace.blood staged.workspace || ! cmp -s ../fetch/package.lock staged.lock ||
    ! cmp -s ../../../linux/desktop_input.patch staged.patch ||
    ! cmp -s ../../../linux/activation.patch staged.activation ||
@@ -64,7 +63,7 @@ if ! cmp -s workspace.blood staged.workspace || ! cmp -s ../fetch/package.lock s
     awk -F'"' '/hash: "blake3:/ {sub(/^blake3:/,"",$2); hash=$2} /path: "pkg\// {print hash,$2}' ../fetch/package.lock |
     while read -r hash dir; do
         case "$dir" in
-            pkg/abi|pkg/yaml|pkg/regex|pkg/ui|pkg/ui/authority|pkg/ui/doc|pkg/ui/handoff|pkg/ui/render_plan|pkg/ui/tokens) ;;
+            pkg/abi|pkg/color|pkg/gpu|pkg/motion|pkg/yaml|pkg/regex|pkg/ui|pkg/ui/authority|pkg/ui/doc|pkg/ui/handoff|pkg/ui/render_plan|pkg/ui/tokens) ;;
             *) continue ;;
         esac
         mkdir -p "$dir"

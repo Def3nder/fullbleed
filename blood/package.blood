@@ -167,6 +167,6 @@ Package {
             frameworks: ["AppKit", "QuartzCore", "CoreGraphics", "ImageIO", "Foundation", "UniformTypeIdentifiers"]
         }
     }}
-    toolchain: "0.0.23"
-    deps: [Dep { name: "regex", source: .Blood }, Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }, Dep { name: "yaml", source: .Blood }]
+    toolchain: "0.0.24"
+    deps: [Dep { name: "motion", source: .Blood }, Dep { name: "regex", source: .Blood }, Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }, Dep { name: "yaml", source: .Blood }]
 }

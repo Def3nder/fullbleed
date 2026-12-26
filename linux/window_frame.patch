@@ -1,15 +1,13 @@
-diff -U1 -r a/pkg/ui/linux/shell_linux.h b/pkg/ui/linux/shell_linux.h
 --- a/pkg/ui/linux/shell_linux.h
 +++ b/pkg/ui/linux/shell_linux.h
-@@ -142,2 +142,4 @@
+@@ -143,2 +143,4 @@
      struct zxdg_toplevel_decoration_v1 *deco;
 +    bool server_frame, maximized;
 +    uint32_t frame_height, frame_buttons, normal_width, normal_height;
      struct wl_seat       *wl_seat;
-diff -U1 -r a/pkg/ui/linux/wayland_linux.c b/pkg/ui/linux/wayland_linux.c
 --- a/pkg/ui/linux/wayland_linux.c
 +++ b/pkg/ui/linux/wayland_linux.c
-@@ -522,2 +522,28 @@
+@@ -642,2 +642,28 @@
 
 +// Blood draws the fallback title bar. Move and resize require the serial
 +// from the pointer press, before events cross the application queue.
@@ -38,7 +36,7 @@ diff -U1 -r a/pkg/ui/linux/wayland_linux.c b/pkg/ui/linux/wayland_linux.c
 +           (s->ptr_y < 4 ? XDG_TOPLEVEL_RESIZE_EDGE_TOP : s->ptr_y >= s->h_pt - 4.0 ? XDG_TOPLEVEL_RESIZE_EDGE_BOTTOM : 0);
 +}
  // The compositor accepts only the latest enter serial, even for the default arrow.
-@@ -536,3 +555,11 @@
+@@ -656,3 +682,11 @@
      }
 -    wp_cursor_shape_device_v1_set_shape(s->cur_dev, s->ptr_serial, shapes[kind]);
 +    uint32_t edge = fb_edge(s);
@@ -51,25 +49,25 @@ diff -U1 -r a/pkg/ui/linux/wayland_linux.c b/pkg/ui/linux/wayland_linux.c
 +    }
 +    wp_cursor_shape_device_v1_set_shape(s->cur_dev, s->ptr_serial, shape);
      if (wl_display_flush(s->wl_dpy) < 0 && errno != EAGAIN) { shell_die(s); return false; }
-@@ -553,6 +580,6 @@
+@@ -673,3 +707,2 @@
      s->ptr_inside = true;
 -    (void)apply_cursor(s, s->cur_kind);
      double us = (double)ui_scale_of(s);
-     s->ptr_x = wl_fixed_to_double(x) / us;
+@@ -677,2 +710,3 @@
      s->ptr_y = wl_fixed_to_double(y) / us;
 +    (void)apply_cursor(s, s->cur_kind);
      // Report the entry point so hover and a wheel before motion hit what is under the pointer.
-@@ -577,2 +604,3 @@
+@@ -697,2 +731,3 @@
      LinuxShell *s = d;
 +    uint32_t old_edge = fb_edge(s);
      double us = (double)ui_scale_of(s);
-@@ -580,2 +608,3 @@
+@@ -700,2 +735,3 @@
      s->ptr_y = wl_fixed_to_double(y) / us;
 +    if (old_edge != fb_edge(s)) apply_cursor(s, s->cur_kind);
      push_point(s, EV_MOVE, xkb_mods(s->xkb_st), s->ptr_x, s->ptr_y);
-@@ -588,2 +617,14 @@
-     if (button == 0x110u) {
-+        if (state == WL_POINTER_BUTTON_STATE_PRESSED && s->wl_seat && s->xdg_top &&
+@@ -718,2 +754,14 @@
+         bool pressed = state == WL_POINTER_BUTTON_STATE_PRESSED;
++        if (pressed && btn == UI_BUTTON_LEFT && s->wl_seat && s->xdg_top &&
 +            s->frame_height && !s->server_frame && !s->acked_full) {
 +            uint32_t edge = fb_edge(s);
 +            if (edge) {
@@ -81,15 +79,15 @@ diff -U1 -r a/pkg/ui/linux/wayland_linux.c b/pkg/ui/linux/wayland_linux.c
 +                return;
 +            }
 +        }
-         s->ptr_down = state == WL_POINTER_BUTTON_STATE_PRESSED;
-@@ -741,5 +782,17 @@
+         uint8_t bit = (uint8_t)(1u << btn);
+@@ -869,4 +917,16 @@
      const uint32_t *st;
 +    bool was_maximized = s->maximized;
 +    s->maximized = false;
      wl_array_for_each(st, states) {
 +        if (*st == XDG_TOPLEVEL_STATE_MAXIMIZED) s->maximized = true;
          if (*st == XDG_TOPLEVEL_STATE_FULLSCREEN) s->pending_full = true;
-     }
++    }
 +    // A zero-sized configure delegates the restored size to the client.
 +    // Save surface units so a zoom change while maximized preserves size.
 +    if (!was_maximized && s->maximized && !s->acked_full) {
@@ -98,9 +96,8 @@ diff -U1 -r a/pkg/ui/linux/wayland_linux.c b/pkg/ui/linux/wayland_linux.c
 +    } else if (was_maximized && !s->maximized && !s->pending_full) {
 +        if (!w) s->pending_w = s->normal_width;
 +        if (!h) s->pending_h = s->normal_height;
-+    }
- }
-@@ -866,3 +919,6 @@
+     }
+@@ -994,3 +1054,6 @@
 
 -static void deco_configure(void *d, struct zxdg_toplevel_decoration_v1 *deco, uint32_t mode) { (void)d; (void)deco; (void)mode; }
 +static void deco_configure(void *d, struct zxdg_toplevel_decoration_v1 *deco, uint32_t mode) {
@@ -108,10 +105,9 @@ diff -U1 -r a/pkg/ui/linux/wayland_linux.c b/pkg/ui/linux/wayland_linux.c
 +    ((LinuxShell *)d)->server_frame = mode == ZXDG_TOPLEVEL_DECORATION_V1_MODE_SERVER_SIDE;
 +}
  static const struct zxdg_toplevel_decoration_v1_listener deco_l = { .configure = deco_configure };
-diff -U1 -r a/pkg/ui/linux/x11_linux.c b/pkg/ui/linux/x11_linux.c
 --- a/pkg/ui/linux/x11_linux.c
 +++ b/pkg/ui/linux/x11_linux.c
-@@ -1522,2 +1522,18 @@
+@@ -1467,2 +1467,18 @@
              const xcb_property_notify_event_t *pn = (const xcb_property_notify_event_t *)ev;
 +            // Preserve the normal size across both WM-initiated and app-initiated changes.
 +            if (pn->window == s->xwin && pn->atom == s->net_state) {

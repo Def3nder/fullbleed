@@ -1,4 +1,4 @@
-PINNED_BLOOD := $(HOME)/.blood/toolchains/v0.0.23/blood
+PINNED_BLOOD := $(HOME)/.blood/toolchains/v0.0.24/blood
 BLOOD ?= $(if $(wildcard $(PINNED_BLOOD)),$(PINNED_BLOOD),blood)
 RELEASE_FLAGS := --release --opt z
 APP_FLAGS := $(RELEASE_FLAGS) --lto full

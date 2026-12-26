@@ -205,8 +205,10 @@ xdotool getwindowname "$id" | grep -q 'First flight'
 xdotool key ctrl+shift+t
 sleep .6
 xdotool getwindowname "$id" | grep -q Untitled
-xdotool key ctrl+w
+# Exercise pkg/ui's native middle-button mapping on the reopened tab.
+xdotool mousemove --window "$id" 265 73 click 2
 sleep .6
+xdotool getwindowname "$id" | grep -q 'First flight'
 
 # A conflicting edit outside FullBleed must survive Ctrl+S.
 printf 'External change' >"$file"

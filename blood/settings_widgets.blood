@@ -107,7 +107,7 @@ priv fn settings_toggle(mut v:ui.View<Action>,t:Theme,item:SettingRow,w:f32) {
         v.decorative()
         let track=v.style(ui.Style {corners:.Capsule,focus_for:owner,bg:.Some(if on {color(t.button)} else {color(t.muted).with_alpha(0.5)})})
         v.rect("track",ui.Box {style:track,h:.Fill})
-        let knob=v.style(ui.Style {corners:.Capsule,bg:.Some(color(if on {t.buttonText} else {"#ffffff"})),transition:.Curve(ui.motion.SNAP.enter)})
+        let knob=v.style(ui.Style {corners:.Capsule,bg:.Some(color(if on {t.buttonText} else {"#ffffff"})),transition:.Curve(motion.SNAP.enter)})
         v.stack("thumb",at(if on {16.0} else {2.0},2.0,18.0,18.0)) {mut v =>
             v.rect("knob",ui.Box {style:knob,h:.Fill})
         }

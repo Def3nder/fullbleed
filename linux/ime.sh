@@ -1,5 +1,5 @@
 #!/bin/sh
-# Blood 0.0.23's Linux host detects these optional bindings by filename.
+# Blood 0.0.24's Linux host detects these optional bindings by filename.
 # Generate into the staged package only, using the distribution's XML.
 set -eu
 xml="$(pkg-config --variable=pkgdatadir wayland-protocols || true)/unstable/text-input/text-input-unstable-v3.xml"

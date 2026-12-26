@@ -22,7 +22,7 @@ Install the Vulkan driver for your GPU. Mesa users can install `mesa-vulkan-driv
 
 ## Build and run
 
-Install Blood 0.0.23, Git, Cargo and Python 3 with lzma support on the build host. The build generates grammar tables and packs the language icons. The editor, CLI and MCP server run from the same Blood executable.
+Install Blood 0.0.24, Git, Cargo and Python 3 with lzma support on the build host. The build generates grammar tables and packs the language icons. The editor, CLI and MCP server run from the same Blood executable.
 
 For a native Linux build, install the development packages listed in the [Dockerfile](Dockerfile), including pkg-config, liblzma, GdkPixbuf, GLib/GIO, libcurl, ATK and its AT-SPI bridge. The build uses `wayland-scanner` and `wayland-protocols` to generate the text input bindings. The display backend needs wgpu-native 29.0.1.1 with its headers under `/usr/local/include/webgpu`, its shared library under `/usr/local/lib`, and a Vulkan driver.
 
@@ -151,4 +151,4 @@ On X11 and Wayland desktops that supply window controls, FullBleed keeps the des
 
 ### Build workaround
 
-Blood 0.0.23 rejects the Linux UI backend's ELF assembly when compiled as an external dependency. `stage.sh` assembles a local workspace under `.build/linux/native` from packages verified against `blood/package.lock`. It applies the Linux input, zoom, window management and text selection patches only to this staged copy and omits upstream tests requiring the separate verify package. The original sources and the global package cache stay unchanged.
+`stage.sh` assembles a local workspace under `.build/linux/native` from packages verified against `blood/package.lock`. It applies the Linux input, zoom, window management and text selection patches only to this staged copy and omits upstream tests requiring the separate verify package. The original sources and the global package cache stay unchanged.
