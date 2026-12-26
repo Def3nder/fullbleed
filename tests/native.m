@@ -177,6 +177,7 @@ static void smoke(int step){
         switch(step){
             case 0:
                 CHECK(s.length==1548000 && [pageText.string isEqual:s],"complete large document");
+                CHECK(sessionState[@"chromeBase"] && sessionState[@"chromeOverlay"] && !sessionState[@"metal"],"Split starts with lightweight chrome");
                 for(NSTextView *view in @[sourceText,pageText]){
                     [view scrollRangeToVisible:NSMakeRange(s.length-1,1)];
                     CHECK(NSMaxRange(visibleCharacters(view))==s.length,"last line reachable");
@@ -942,6 +943,7 @@ static void smoke(int step){
             ACT(@"dock");break;
         case 514:
             CHECK(!floating && pageScroll.window==window,"preview docks");
+            CHECK(sessionState[@"chromeBase"] && !sessionState[@"metal"],"lightweight chrome survives resize and docking");
             fprintf(stderr,"TEST PASS\n");return;
         case 95:{
             NSString *root=[pathForImages.stringByDeletingLastPathComponent stringByAppendingPathComponent:@"Writing"];

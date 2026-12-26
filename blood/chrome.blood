@@ -1,0 +1,282 @@
+namespace fullbleed
+
+// The Mac host still owns the display link, accessibility, hit testing and
+// layer order. An ordinary editor frame needs only rectangles, labels and
+// SF Symbols, so avoid spinning up Metal's render-pass buffers for it.
+priv extern service Chrome {
+    @objc_class("CALayer") fn layers() -> Cocoa
+    @objc("layer") fn layer(cls:Cocoa) -> Cocoa
+    @objc("addSublayer:") fn add(parent:Cocoa,child:Cocoa)
+    @objc("removeFromSuperlayer") fn remove(layer:Cocoa)
+    @objc("setContentsScale:") fn scale(layer:Cocoa,z:f64)
+    @objc_class("CATransaction") fn transactions() -> Cocoa
+    @objc("begin") fn begin(cls:Cocoa)
+    @objc("setDisableActions:") fn immediate(cls:Cocoa,yes:bool)
+    @objc("commit") fn commit(cls:Cocoa)
+    @objc("configurationWithPointSize:weight:") fn symbol(cls:Cocoa,size:f64,weight:f64) -> Cocoa
+    @objc("configurationByApplyingConfiguration:") fn apply(cfg:Cocoa,other:Cocoa) -> Cocoa
+    @objc("setLineWidth:") fn width(path:Cocoa,w:f64)
+}
+
+priv fn chrome_rect(v:simd<f32,4>) -> CocoaRect {
+    paint_rect(std.simd.f32x4.lane(v,0).to_f64(),std.simd.f32x4.lane(v,1).to_f64(),
+        std.simd.f32x4.lane(v,2).to_f64(),std.simd.f32x4.lane(v,3).to_f64())
+}
+
+priv fn chrome_half(v:simd<f16,4>,i:u64) -> f64 {
+    std.simd.f16x4.lane(v,i).to_f32().to_f64()
+}
+
+priv fn chrome_rgba(c:[u8;4]) -> Cocoa needs {Typesetter} {
+    Typesetter.srgb(Typesetter.colors(),c[0].to_f64()/255.0,c[1].to_f64()/255.0,c[2].to_f64()/255.0,c[3].to_f64()/255.0)
+}
+
+priv fn chrome_color(v:simd<f16,4>) -> Cocoa needs {Typesetter} {
+    let a=chrome_half(v,3)
+    if a<=0.0 {return Cocoa {}}
+    Typesetter.srgb(Typesetter.colors(),ui.linear_to_srgb_u8((chrome_half(v,0)/a).to_f32()).to_f64()/255.0,
+        ui.linear_to_srgb_u8((chrome_half(v,1)/a).to_f32()).to_f64()/255.0,
+        ui.linear_to_srgb_u8((chrome_half(v,2)/a).to_f32()).to_f64()/255.0,a)
+}
+
+priv fn chrome_clip(v:simd<f32,4>) needs {Canvas} {
+    let r=chrome_rect(v)
+    if r.x!=0.0 || r.y!=0.0 || r.w!=0.0 || r.h!=0.0 {Canvas.clip(Canvas.rounded(Canvas.paths(),r,0.0,0.0))}
+}
+
+priv fn chrome_quad(q:ui.engine.QuadInst) needs {Chrome,Canvas,Typesetter} {
+    let r=chrome_rect(q.rect)
+    let radius=chrome_half(q.radii,0)
+    chrome_clip(q.clip)
+    let fill=chrome_color(q.fill)
+    if fill.raw!=0 {
+        Canvas.set_fill(fill)
+        Canvas.fill(Canvas.rounded(Canvas.paths(),r,radius,radius))
+    }
+    let width=chrome_half(q.border,0)
+    if width>0.0 {
+        let stroke=chrome_color(q.second_ink)
+        if stroke.raw==0 {return}
+        let d=width/2.0
+        let inner=paint_rect(r.x+d,r.y+d,r.w-width,r.h-width)
+        let round=std.num.max(0.0,radius-d)
+        let edge=Canvas.rounded(Canvas.paths(),inner,round,round)
+        Chrome.width(edge,width)
+        Canvas.set_stroke(stroke)
+        Canvas.stroke(edge)
+    }
+}
+
+priv fn chrome_weight(face:u8) -> f64 {
+    if face==1 {0.23} else if face==2 {0.3} else if face==3 {0.4} else {0.0}
+}
+
+priv fn chrome_label(r:ui.engine.TextRun,bytes:[u8],z:f64) needs {Canvas,Typesetter,Foundation} {
+    let rect=chrome_rect(r.rect)
+    let font=text_font(r.size_milli.to_f64()/16.0,chrome_weight(r.face),false,false)
+    let attrs=text_attrs(font,chrome_rgba(r.rgba),Cocoa {},Cocoa {},Cocoa {},false,false,0)
+    let start=r.byte_off.to_u64()
+    let label=ns_bytes(bytes[start..start+r.byte_len.to_u64()])
+    let size=Canvas.measure(label,attrs)
+    let y=rect.y+(rect.h-size.y)*0.5
+    chrome_clip(r.clip)
+    Canvas.text(label,CocoaPoint {x:rect.x,y:(y*z).round()/z},attrs)
+}
+
+priv fn chrome_icon(i:ui.engine.IconRun,bytes:[u8]) needs {Chrome,Typesetter,Canvas,Gallery,Foundation} {
+    let rect=chrome_rect(i.rect)
+    let start=i.byte_off.to_u64()
+    let name=ns_bytes(bytes[start..start+i.byte_len.to_u64()])
+    let base=Typesetter.symbol(Gallery.image_class(),name,name) ?? return
+    let cfg=Chrome.symbol(Typesetter.symbols(),i.size_milli.to_f64()/16.0,chrome_weight(i.weight))
+    let colors=Typesetter.singleton(Typesetter.arrays(),chrome_rgba(i.rgba))
+    let symbol=Typesetter.configure(base,Chrome.apply(cfg,Typesetter.palette(Typesetter.symbols(),colors))) ?? base
+    let size=Typesetter.size(symbol)
+    if size.w<=0.0 || size.h<=0.0 {return}
+    let scale=std.num.min(1.0,0.92*std.num.min(rect.w/size.w,rect.h/size.h))
+    let w=size.w*scale
+    let h=size.h*scale
+    chrome_clip(i.clip)
+    paint_icon(symbol,paint_rect(rect.x+(rect.w-w)*0.5,rect.y+(rect.h-h)*0.5,w,h))
+}
+
+priv fn chrome_clear(key:str) needs {Chrome,Foundation,Mac} {
+    let name=ns(key)
+    if Foundation.get(Mac.session(),name) is .Some(layer) {
+        Chrome.remove(layer)
+        Foundation.remove(Mac.session(),name)
+    }
+}
+
+// Skip the area covered by TextKit. The overlay is usually a 19-point
+// strip around the divider. Bound both layers in points before allocating
+// any Retina pixels. Sidebars and the start screen can use the whole view.
+priv fn chrome_regions(bounds:CocoaRect,over:bool,quads:[ui.engine.QuadInst],icons:[ui.engine.IconRun],
+    runs:[ui.engine.TextRun]) -> Vec<CocoaRect> {
+    let boxes:Vec<CocoaRect> = []
+    for i in 0..quads.len() {
+        let q=quads[i]
+        if ((q.flags & ui.engine.QUAD_OVERLAY)!=0)!=over {continue}
+        let r=chrome_rect(q.rect)
+        if !over && i==0 && r.x==0.0 && r.y==0.0 && r.w==bounds.w && r.h==bounds.h {continue}
+        boxes.push(r)
+    }
+    if !over {
+        for i in icons {boxes.push(chrome_rect(i.rect))}
+        for r in runs {boxes.push(chrome_rect(r.rect))}
+    }
+    chrome_strips(bounds,over,boxes)
+}
+
+priv fn chrome_strips(bounds:CocoaRect,over:bool,boxes:[CocoaRect]) -> Vec<CocoaRect> {
+    let x=bounds.w
+    let y=bounds.h
+    let right=0.0
+    let bottom=0.0
+    let top=0.0
+    let foot=bounds.h
+    for b in boxes {
+        x=std.num.min(x,b.x)
+        y=std.num.min(y,b.y)
+        right=std.num.max(right,b.x+b.w)
+        bottom=std.num.max(bottom,b.y+b.h)
+        if b.y<bounds.h*0.5 {top=std.num.max(top,b.y+b.h)}
+        else {foot=std.num.min(foot,b.y)}
+    }
+    if over {
+        if right<=x || bottom<=y {return []}
+        x=std.num.max(0.0,x.floor())
+        y=std.num.max(0.0,y.floor())
+        let w=std.num.min(bounds.w,right.ceil())-x
+        let h=std.num.min(bounds.h,bottom.ceil())-y
+        if w<=0.0 || h<=0.0 {return []}
+        return [paint_rect(x,y,w,h)]
+    }
+    top=top.ceil()+2.0
+    foot=foot.floor()-2.0
+    if top>=foot {return [bounds]}
+    [paint_rect(0.0,0.0,bounds.w,top),paint_rect(0.0,foot,bounds.w,bounds.h-foot)]
+}
+
+test "Mac chrome skips the document and bounds the divider to whole points" {
+    let bounds=paint_rect(0.0,0.0,1260.0,830.0)
+    let strips=chrome_strips(bounds,false,[paint_rect(0.0,0.0,1260.0,55.0),paint_rect(0.0,788.0,1260.0,42.0)])
+    assert strips.len()==2 && strips[0].h==57.0 && strips[1].y==786.0
+    let divider=chrome_strips(bounds,true,[paint_rect(620.5,55.0,19.0,733.0)])
+    assert divider.len()==1 && divider[0].x==620.0 && divider[0].w==20.0
+    assert chrome_strips(bounds,true,[]).is_empty()
+    assert chrome_strips(bounds,false,[bounds]).len()==1
+}
+
+priv fn chrome_strip(parent:Cocoa,r:CocoaRect,over:bool,z:f64,quads:[ui.engine.QuadInst],icons:[ui.engine.IconRun],
+    runs:[ui.engine.TextRun],bytes:[u8],images:[ui.engine.ImageInst]) -> bool needs {
+    Chrome,Canvas,Typesetter,Bitmap,TextLayer,Lifecycle,Controls,Foundation,Pictures,Gallery
+} {
+    let space=TextLayer.space(Lifecycle.srgb(Lifecycle.spaces()))
+    let ctx=TextLayer.bitmap(0,(r.w*z).round().to_u64(),(r.h*z).round().to_u64(),8,0,space,0x2002)
+    if ctx==0 {return false}
+    TextLayer.scale(ctx,z,-z)
+    TextLayer.translate(ctx,-r.x,-r.y-r.h)
+    let cls=Bitmap.graphics()
+    Bitmap.save(cls)
+    Bitmap.activate(cls,TextLayer.context(cls,ctx,true))
+    for q in quads {
+        if ((q.flags & ui.engine.QUAD_OVERLAY)!=0)!=over {continue}
+        Bitmap.save(cls)
+        chrome_quad(q)
+        Bitmap.restore(cls)
+    }
+    if !over {
+        for i in images {
+            if Bitmap.icon(Foundation.application(Foundation.application_class())) is .Some(logo) {
+                paint_icon(logo,chrome_rect(i.rect))
+            }
+        }
+        for icon in icons {
+            Bitmap.save(cls)
+            chrome_icon(icon,bytes)
+            Bitmap.restore(cls)
+        }
+        for label in runs {
+            Bitmap.save(cls)
+            chrome_label(label,bytes,z)
+            Bitmap.restore(cls)
+        }
+    }
+    Bitmap.restore(cls)
+    let image=TextLayer.image(ctx)
+    Pictures.release(ctx)
+    if image==0 {return false}
+    let layer=Chrome.layer(Chrome.layers())
+    Chrome.scale(layer,z)
+    Controls.set_frame(layer,r)
+    TextLayer.contents(layer,image)
+    Pictures.release(image)
+    Chrome.add(parent,layer)
+    true
+}
+
+priv fn chrome_draw(parent:Cocoa,over:bool,z:f64,quads:[ui.engine.QuadInst],icons:[ui.engine.IconRun],
+    runs:[ui.engine.TextRun],bytes:[u8],images:[ui.engine.ImageInst]) -> bool needs {
+    Chrome,Canvas,Typesetter,Bitmap,TextLayer,Lifecycle,Controls,Foundation,Mac,Pictures,Gallery
+} {
+    let key=if over {"chromeOverlay"} else {"chromeBase"}
+    chrome_clear(key)
+    if parent.raw==0 {return over}
+    let bounds=Controls.bounds(parent)
+    if bounds.w<=0.0 || bounds.h<=0.0 {return false}
+    let group=Chrome.layer(Chrome.layers())
+    Controls.set_frame(group,bounds)
+    let regions:Vec<CocoaRect> = if !over && Mac.views().start {[bounds]} else {chrome_regions(bounds,over,quads,icons,runs)}
+    for r in regions {
+        if !chrome_strip(group,r,over,z,quads,icons,runs,bytes,images) {return false}
+    }
+    Chrome.add(parent,group)
+    Foundation.put(Mac.session(),group,ns(key))
+    true
+}
+
+priv fn chrome_simple(quads:[ui.engine.QuadInst],icons:[ui.engine.IconRun],runs:[ui.engine.TextRun]) -> bool {
+    for q in quads {
+        if q.kind!=ui.engine.QUAD_RECT || (q.flags!=0 && q.flags!=ui.engine.QUAD_OVERLAY) || chrome_half(q.shadow,3)!=0.0 {return false}
+        for i in 1..4 {if chrome_half(q.radii,i)!=chrome_half(q.radii,0) {return false}}
+    }
+    for icon in icons {if icon.kind!=ui.engine.ICON_SYMBOL || icon.weight>3 || icon.size_milli==0 {return false}}
+    for label in runs {
+        let shift=std.simd.f32x2.to_array(label.shift)
+        if shift[0]!=0.0 || shift[1]!=0.0 {return false}
+        if label.face>ui.FACE_BOLD || label.loose!=0.0 || label.fade_y!=0.0 ||
+            (label.align!=ui.engine.RUN_ON_DARK && label.align!=ui.engine.RUN_ON_LIGHT && label.align!=0) {return false}
+    }
+    true
+}
+
+@export("fullbleed_paint_frame")
+pub fn paint_frame(window:Cocoa,base:Cocoa,overlay:u64,quads:[ui.engine.QuadInst],icons:[ui.engine.IconRun],
+    runs:[ui.engine.TextRun],bytes:[u8],images:[ui.engine.ImageInst],eligible:bool) -> bool {
+    provide {Chrome,Canvas,Typesetter,Bitmap,TextLayer,Lifecycle,Controls,Foundation,Mac,Pictures,Gallery} {
+        let d=Mac.desktop()
+        let session=Mac.session()
+        if window.raw!=d.window.raw {
+            // TextKit covers the entire detached pane. pkg/ui has already
+            // hidden any previous overlay. Submit real popovers normally.
+            if !eligible || overlay!=0 || !icons.is_empty() || !runs.is_empty() || !images.is_empty() {return false}
+            for q in quads {if (q.flags & ui.engine.QUAD_OVERLAY)!=0 {return false}}
+            return window.raw==d.pane.raw || window.raw==(Foundation.get(session,ns("openingPane")) ?? Cocoa {}).raw
+        }
+        if Foundation.get(session,ns("metal")) is .Some(_) {return false}
+        let transaction=Chrome.transactions()
+        Chrome.begin(transaction)
+        Chrome.immediate(transaction,true)
+        defer {Chrome.commit(transaction)}
+        let z=Controls.scale(window)
+        if eligible && z>0.0 && (images.len()==0 || (images.len()==1 && Mac.views().start)) &&
+            chrome_simple(quads,icons,runs) &&
+            chrome_draw(base,false,z,quads,icons,runs,bytes,images) &&
+            chrome_draw(Cocoa {raw:overlay},true,z,quads,icons,runs,bytes,images) {return true}
+        chrome_clear("chromeBase")
+        chrome_clear("chromeOverlay")
+        Foundation.put(session,ns("yes"),ns("metal"))
+        false
+    }
+}

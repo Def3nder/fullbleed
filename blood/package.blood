@@ -4,6 +4,8 @@ Package {
     entry: "fullbleed.main"
     ffi: .Some { value: Ffi {
         symbols: [
+            "CALayer", "CATransaction", "addSublayer:", "removeFromSuperlayer", "setContentsScale:", "begin", "commit",
+            "setDisableActions:", "configurationByApplyingConfiguration:", "configurationWithPointSize:weight:", "setLineWidth:",
             "Bridge", "CACurrentMediaTime", "CFRelease", "CGBitmapContextCreate", "CGBitmapContextCreateImage",
             "CGColorSpace", "CGContextScaleCTM", "CGContextTranslateCTM", "CGImageSourceCreateThumbnailAtIndex",
             "CGImageSourceCreateWithData", "CGImageSourceGetType", "CGImageSourceCopyPropertiesAtIndex", "EditorDelegate",

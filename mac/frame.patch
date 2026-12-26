@@ -1,0 +1,21 @@
+--- a/pkg/ui/mac/shell_mac.m
++++ b/pkg/ui/mac/shell_mac.m
+@@ -3606,7 +3606,17 @@
+     tl_test_last_present_sync_tx = sync_tx;
+     tl_test_present_seq++;
+ #endif
+-    uint64_t mus = ui_metal_render_frame(
++    // Let the app draw simple frames after the host has synchronized
++    // overlay input and display links. Keep Metal for other frame types.
++    extern bool fullbleed_paint_frame(NSWindow *, CALayer *, CALayer *,
++        const QuadInst *, uint64_t, const IconRun *, uint64_t,
++        const TextRun *, uint64_t, const uint8_t *, uint64_t,
++        const ImageInst *, uint64_t, bool);
++    bool drawn = !offscreen_only && !s->headless && on_main &&
++        fullbleed_paint_frame(s->window, s->metal_view.layer, s->overlay_metal_view.layer,
++            quads, qn, icons, ic_n, runs, rn, text_bytes, text_len, images, img_n,
++            tn == 0 && sn == 0);
++    uint64_t mus = drawn ? 0 : ui_metal_render_frame(
+         s->metal,
+         quads, qn,
+         tris, tn,

@@ -35,20 +35,12 @@ build build-dist build-intel build-dist-intel:
 .build/fullbleed-dist .build/fullbleed-dist-intel: override APP_FLAGS += --strip-blame
 $(INTEL_BINS): override APP_FLAGS += --target x86_64-apple-darwin
 $(INTEL_BINS): BUILD_ENV := BLOOD_CPU=generic
-.build/fullbleed .build/fullbleed-dist .build/fullbleed-intel .build/fullbleed-dist-intel: blood/*.blood blood/package.lock blood/*.m Makefile $(GRAMMAR)
-	mkdir -p .build
-	cd blood && $(BUILD_ENV) $(BLOOD) build $(APP_FLAGS) -o ../$@
-
-# Build the automation callbacks only for the disposable UI test copies.
-.build/fullbleed-test: TEST_DIR := .build/ui-test
-.build/fullbleed-test-intel: TEST_DIR := .build/ui-test-intel
-.build/fullbleed-test .build/fullbleed-test-intel: blood/*.blood blood/package.lock blood/*.m tests/*.m tests/settingsprobe.blood Makefile $(GRAMMAR)
-	mkdir -p $(TEST_DIR)/generated/syntax
-	cp $(GRAMMAR) syntax/tables.c $(TEST_DIR)/generated/syntax/
-	cp blood/*.blood blood/package.lock $(TEST_DIR)/
-	cp tests/settingsprobe.blood $(TEST_DIR)/
-	printf '%s\n' '#define FULLBLEED_UI_TESTS 1' '#include "../../blood/host.m"' > $(TEST_DIR)/host.m
-	cd $(TEST_DIR) && $(BUILD_ENV) $(BLOOD) build $(APP_FLAGS) -o ../$(@F)
+MAC_BINS := .build/fullbleed .build/fullbleed-dist .build/fullbleed-test $(INTEL_BINS)
+# Separate generated workspaces keep parallel architecture and test builds independent.
+.build/fullbleed-test .build/fullbleed-test-intel: tests/*.m tests/settingsprobe.blood
+$(MAC_BINS): blood/*.blood blood/package.lock blood/*.m mac/stage.sh mac/frame.patch Makefile $(GRAMMAR)
+	BLOOD="$(BLOOD)" sh mac/stage.sh .build/mac-$(@F)
+	cd .build/mac-$(@F) && $(BUILD_ENV) $(BLOOD) build fullbleed.main $(APP_FLAGS) -o ../$(@F)
 
 .build/icon-output/Assets.car: fullbleed-icon.png icons/icon.json icon.py
 	python3 icon.py

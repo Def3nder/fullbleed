@@ -49,8 +49,12 @@ priv fn pane_frame(mut s:State,mut pane:ui.Window,mut scene:ui.Scene<Action>,mut
     }
     if redraw {let _=pane.set_theme(if night {.Dark} else {.Light});scene.invalidate()}
     let kind=scene.step_host_with(s,mut pane,render_detached)
+    // The first frame precedes Mac.set_pane. Identify the surface during
+    // this synchronous submission without registering it for live layout.
+    if opening {Foundation.put(Mac.session(),PickerHost.panel(pane.host_handle()),ns("openingPane"))}
     present_frame(mut pane,mut scene,kind)
     if opening {
+        Foundation.remove(Mac.session(),ns("openingPane"))
         // AppKit may constrain a restored frame inside set_visible's zero-heap
         // budget. Only register the window for live layout once its size settles.
         let panel=PickerHost.panel(pane.host_handle())
