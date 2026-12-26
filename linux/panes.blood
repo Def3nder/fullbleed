@@ -121,13 +121,40 @@ priv fn sync_panes(mut s:Linux,mut scene:ui.Scene<Action>,win:ui.Window,editor_h
     s.panes.offset=scene.scroll_of(id)
 }
 
-priv fn pane_pointer(s:Linux,scene:ui.Scene<Action>,mut win:ui.Window) needs {ui.WindowHost} {
-    let id=scene.hovered()
-    if s.resizing || id==ui.key("desktop").child("main").child("divider").child("handle") {
-        let _=win.set_cursor(if s.settings.prefs.vertical {.ResizeNS} else {.ResizeEW})
-    } else if id==ui.key("desktop").child("main").child("grip").child("handle") {
-        let _=win.set_cursor(.Pointer)
-    } else {let _=win.set_cursor(scene.hover_cursor())}
+priv fn linux_cursor(s:Linux,scene:ui.Scene<Action>) -> ui.PointerCursor {
+    let cursor=pane_cursor(scene,ui.key("desktop").child("main"),s.settings.prefs.vertical)
+    if !(cursor is .Default) {return cursor}
+    let input=scene.input_cursor()
+    if s.mode=="visual" && input is .Text {visual_cursor(s,scene)} else {input}
+}
+
+test "Linux pane cursors stay captured over text and restore the editor cursor on release" {
+    provide {ui.WindowHost,SyntaxHost} {
+        let t=std.json.decode<Theme>(linux_theme()) ?? {assert false;return}
+        let s=Linux {d:draft("a.md","Hello",false),palette:move t,sidebar:true,outline:true}
+        let win=ui.Window.headless(.Light)
+        let scene=ui.Scene.open<Action>(2048,1260.0,830.0)
+        refresh(mut s,1260.0,830.0,false)
+        let _=scene.step_with(s,mut win,ui.OutlineText {},draw)
+        for x in [240.0f32,1040.0f32,640.0f32] {
+            scene.input_with(mut s,.Move {x,y:180.0},draw,queue)
+            assert linux_cursor(s,scene) is .ResizeEW
+            scene.input_with(mut s,.Down {x,y:180.0},draw,queue)
+            scene.input_with(mut s,.Move {x:400.0,y:180.0},draw,queue)
+            assert linux_cursor(s,scene) is .ResizeEW
+            scene.input_with(mut s,.Up {x:400.0,y:180.0},draw,queue)
+            scene.input_with(mut s,.Move {x:400.0,y:180.0},draw,queue)
+            assert linux_cursor(s,scene) is .Text
+        }
+        let y=(content_top(s)+788.0)*0.5
+        scene.input_with(mut s,.Move {x:640.0,y},draw,queue)
+        assert linux_cursor(s,scene) is .Pointer
+        s.settings.prefs.vertical=true
+        scene.invalidate()
+        let _=scene.step_with(s,mut win,ui.OutlineText {},draw)
+        scene.input_with(mut s,.Move {x:400.0,y},draw,queue)
+        assert linux_cursor(s,scene) is .ResizeNS
+    }
 }
 
 priv fn pane_action(mut s:Linux,a:Action) -> bool needs {std.sys.Fs} {
@@ -175,7 +202,6 @@ priv fn grip(mut v:ui.View<Action>,s:Linux,x:f32,y:f32,w:f32,h:f32) {
         v.stack("handle",ui.Box {h:.Fill,style:st}) {mut v =>
             v.describe(ui.SELECTABLE,"Resize panes. Double-click to balance.")
         }
-        v.cursor_hint(if vertical {.ResizeNS} else {.ResizeEW})
         v.on_input(|move e:ui.InputEvent| -> ui.Reply<Action> {
             if e.kind is .Down {button:.Left,clicks:n} {return .Send(Action {op:if n==2 {"pane:balance"} else {"pane:begin"}})}
             if e.kind is .Up {button:_} || e.kind is .Cancel {return .Send(Action {op:"pane:end"})}

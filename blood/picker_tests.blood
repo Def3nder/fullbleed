@@ -8,6 +8,8 @@ test "language panel filters aliases, tracks arrows, accepts a result and cancel
     let shell=ui.Window.headless(.Light)
     let _=scene.step_with(s,mut shell,ui.OutlineText {},render_languages)
     let id=ui.key("chooser").child("search").child("field")
+    scene.input_with(mut s,.Move {x:35.0,y:23.0},render_languages,language_respond)
+    assert control_cursor(scene) is .Text
     scene.input_with(mut s,.Focus {id},render_languages,language_respond)
     scene.input_with(mut s,.Key {key:.Down},render_languages,language_respond)
     assert s.languages.selected==1
@@ -22,6 +24,8 @@ test "language panel filters aliases, tracks arrows, accepts a result and cancel
     assert s.languages.finish && s.languages.choice.is_empty()
     s.languages.finish=false
     let _=scene.step_with(s,mut shell,ui.OutlineText {},render_languages)
+    scene.input_with(mut s,.Move {x:22.0,y:89.0},render_languages,language_respond)
+    assert control_cursor(scene) is .Pointer
     scene.input_with(mut s,.Down {x:22.0,y:89.0},render_languages,language_respond)
     scene.input_with(mut s,.Up {x:22.0,y:89.0},render_languages,language_respond)
     assert s.languages.finish && s.languages.choice=="json"

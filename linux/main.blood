@@ -462,7 +462,7 @@ priv fn run_linux(move d:Draft,paths:Vec<str>) -> u8 needs {std.sys.Fs,ui.Window
         let prior_top=s.top
         let editor_height=if s.detached=="write" {s.pane_h} else {source_height(s,vp.h-content_top(s)-42.0)}
         if s.detached!="read" {sync_panes(mut s,mut scene,win,editor_height,now)}
-        pane_pointer(s,scene,mut win)
+        let _=win.set_cursor(linux_cursor(s,scene))
         if focus && !s.starting && s.popup.kind!="folder" {
             let id=if s.menu.open {command_field()}
                 else if s.syntax.menu.open {language_field()}

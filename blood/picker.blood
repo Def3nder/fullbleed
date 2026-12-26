@@ -99,7 +99,7 @@ priv fn language_respond(mut s:State,move a:Action,move cmds:ui.Cmds<Action>) ->
     move cmds
 }
 
-priv fn language_frame(mut s:State,mut panel:ui.Window,mut scene:ui.Scene<Action>,mut events:[ui.engine.HostEvent]) needs {Mac,Foundation,Bitmap,LanguageAssets,Typesetter,Canvas,Gallery,EditorHost,Pictures,ui.WindowHost} {
+priv fn language_frame(mut s:State,mut panel:ui.Window,mut scene:ui.Scene<Action>,mut events:[ui.engine.HostEvent]) needs {Mac,Foundation,Bitmap,LanguageAssets,Typesetter,Canvas,Gallery,EditorHost,Pictures,PointerControls,PickerHost,EditorKit,ui.WindowHost} {
     if !s.languages.open {
         Mac.picker_host(0)
         panel.close()
@@ -140,6 +140,7 @@ priv fn language_frame(mut s:State,mut panel:ui.Window,mut scene:ui.Scene<Action
     }
     let kind=scene.step_host_with(s,mut panel,render_languages)
     present_frame(mut panel,mut scene,kind)
+    mac_pointer(mut panel,scene,control_cursor(scene))
     if s.languages.raise {
         s.languages.raise=false
         Mac.picker_host(panel.host_handle())

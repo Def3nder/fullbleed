@@ -82,7 +82,7 @@ priv fn settings_respond(mut s:State,move a:Action,move cmds:ui.Cmds<Action>) ->
     move cmds
 }
 
-priv fn settings_frame(mut s:State,mut panel:ui.Window,mut scene:ui.Scene<Action>,mut events:[ui.engine.HostEvent],redraw:bool) needs {Mac,Foundation,ui.WindowHost,std.sys.Clock} {
+priv fn settings_frame(mut s:State,mut panel:ui.Window,mut scene:ui.Scene<Action>,mut events:[ui.engine.HostEvent],redraw:bool) needs {Mac,Foundation,PointerControls,PickerHost,EditorKit,Typesetter,ui.WindowHost,std.sys.Clock} {
     if !s.settings_open {
         let _=Mac.settings_host(0)
         s.copied_until=0
@@ -109,6 +109,7 @@ priv fn settings_frame(mut s:State,mut panel:ui.Window,mut scene:ui.Scene<Action
     }
     let kind=scene.step_host_with(s,mut panel,render_settings)
     present_frame(mut panel,mut scene,kind)
+    mac_pointer(mut panel,scene,control_cursor(scene))
     if s.settings_raise {
         let view=Cocoa {raw:Mac.settings_host(panel.host_handle())}
         if opening {

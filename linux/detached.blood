@@ -52,7 +52,8 @@ priv fn detached_frame(mut s:Linux,mut pane:ui.Window,mut scene:ui.Scene<Action>
         scene.invalidate()
     }
     let kind=scene.step_host_with(s,mut pane,detached_view)
-    let _=pane.set_cursor(scene.hover_cursor())
+    let cursor=control_cursor(scene)
+    let _=pane.set_cursor(if cursor is .Default {scene.input_cursor()} else {cursor})
     if redraw && !s.confirm {
         if external_picker(s) && s.syntax.menu.open {scene.input_with(mut s,.Focus {id:language_field()},detached_view,queue)}
         else if s.detached=="write" {scene.input_with(mut s,.Focus {id:ui.key("desktop").child("main").child("source")},detached_view,queue)}

@@ -42,6 +42,7 @@ priv fn scroll_track(mut v:ui.View<Action>,s:Linux,axis:str,x:f32,y:f32,length:f
             if horizontal {fill(mut v,"thumb",start,pad,thumb,thickness,tint,pad)}
             else {fill(mut v,"thumb",pad,start,thickness,thumb,tint,pad)}
         }
+        v.cursor_hint(.Pointer)
         v.on_input(|move e:ui.InputEvent| -> ui.Reply<Action> {
             if e.kind is .Up {button:_} || e.kind is .Cancel {return .Send(Action {op:"scroll:end"})}
             let down=e.kind is .Down {button:.Left,clicks:_}

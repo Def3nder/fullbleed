@@ -25,6 +25,7 @@ Package {
             "NSTextTableBlock", "NSTrackingArea", "NSURL", "NSURLSession",
             "NSURLSessionConfiguration", "NSUndoManager", "NSUserDefaults", "NSValue",
             "NSWorkspace", "NativeText", "OffscreenApplication", "URL",
+            "resizeLeftRightCursor", "resizeUpDownCursor", "currentCursor",
             "URLByAppendingPathComponent:", "URLByDeletingLastPathComponent",
             "URLByResolvingSymlinksInPath", "URLForApplicationToOpenContentType:", "URLWithString:",
             "UTType", "accessibilityDisplayShouldIncreaseContrast", "actionTracking",

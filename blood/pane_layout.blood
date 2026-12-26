@@ -4,6 +4,33 @@ namespace fullbleed
 // Write into caller-owned storage so live resize and scrolling need no JSON.
 priv struct PaneBox {x:f64,y:f64,w:f64,h:f64}
 
+// Ordinary controls, custom inputs and drag gestures have distinct owners in
+// pkg/ui. Resolve capture first so crossing another control can't change a drag.
+priv fn control_cursor(scene:ui.Scene<Action>) -> ui.PointerCursor {
+    if !scene.drag_id().is_none() {return .Pointer}
+    let id=scene.hovered()
+    if id.is_none() {return .Default}
+    let node=scene.slab.v.decl.find(id) ?? return .Default
+    if scene.slab.v.decl.msg[node.to_u64()] is .Some(_) {return .Pointer}
+    for mark in scene.slab.v.decl.marks {
+        if mark.node!=node {continue}
+        if mark.multiline_field || mark.field_label is .Some(_) {return .Text}
+        if mark.draggable {return .Pointer}
+    }
+    .Default
+}
+
+priv fn pane_cursor(scene:ui.Scene<Action>,root:ui.Id,vertical:bool) -> ui.PointerCursor {
+    if !scene.drag_id().is_none() {return .Pointer}
+    let target=if scene.eph.input_grip is .Some(grip) {grip.owner.key}
+        else if scene.eph.input_hover is .Some(hit) {hit.owner.key}
+        else {scene.hovered().bits}
+    if target==root.child("divider").child("handle").bits {return if vertical {.ResizeNS} else {.ResizeEW}}
+    if target==root.child("sidebarWidth").child("handle").bits ||
+        target==root.child("outlineWidth").child("handle").bits {return .ResizeEW}
+    control_cursor(scene)
+}
+
 priv fn write_frame(mut output:[f64],index:u64,r:PaneBox) {
     let i=index*4
     output[i]=r.x;output[i+1]=r.y

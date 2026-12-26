@@ -122,8 +122,18 @@ priv fn paint_grid(mut v:ui.View<Action>,s:Linux,t:Theme,line:VisualLine,top:f32
 
 priv fn visual_target(s:Linux,x:f32,y:f32) -> u64 {
     let lines=s.visual.lines
-    let best=0u64
-    for i in 0..lines.len() {
+    // Hover runs on every pointer move. Jump to the first line of the
+    // relevant row, keeping all wrapped cells in that row together.
+    let lo=0u64
+    let hi=lines.len()
+    while lo<hi {
+        let mid=lo+(hi-lo)/2
+        let line=lines[mid]
+        let past=if line.cell==std.u64.MAX {line.y+line.height<=y} else {line.grid_y+line.grid_h<=y}
+        if past {lo=mid+1} else {hi=mid}
+    }
+    let best=if lo==0 {0u64} else {lo-1}
+    for i in lo..lines.len() {
         let line=lines[i]
         if line.cell==std.u64.MAX {
             if line.y>y {break}

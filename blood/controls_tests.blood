@@ -47,3 +47,34 @@ test "Foundation fallback preserves UTF-16 captures, anchors and literal metacha
         assert hits.state.status=="Invalid regex"
     }
 }
+
+test "Mac pointer follows the pane handle, held drag, grip, controls and exit" {
+    let s=State {themes:[theme_fixture("Light",false)],sidebar:true,outline:true}
+    let scene=ui.Scene.open<Action>(2048,1260.0,830.0)
+    let shell=ui.Window.headless(.Light)
+    let root=ui.key("main")
+    let _=scene.step_with(s,mut shell,ui.OutlineText {},render)
+    for x in [240.0f32,1020.0f32,630.0f32] {
+        scene.input_with(mut s,.Move {x,y:200.0},render,respond)
+        assert pane_cursor(scene,root,false) is .ResizeEW
+        scene.input_with(mut s,.Down {x,y:200.0},render,respond)
+        scene.input_with(mut s,.Move {x:110.0,y:25.0},render,respond)
+        assert pane_cursor(scene,root,false) is .ResizeEW
+        scene.input_with(mut s,.Up {x:110.0,y:25.0},render,respond)
+        scene.input_with(mut s,.Move {x:110.0,y:25.0},render,respond)
+        assert pane_cursor(scene,root,false) is .Pointer
+    }
+    scene.input_with(mut s,.Move {x:630.0,y:422.0},render,respond)
+    assert pane_cursor(scene,root,false) is .Pointer
+    scene.input_with(mut s,.Down {x:630.0,y:422.0},render,respond)
+    scene.input_with(mut s,.Move {x:630.0,y:222.0},render,respond)
+    assert pane_cursor(scene,root,false) is .Pointer
+    scene.input_with(mut s,.Up {x:630.0,y:222.0},render,respond)
+    scene.input_with(mut s,.Move {x:-1.0,y:-1.0},render,respond)
+    assert pane_cursor(scene,root,false) is .Default
+    s.prefs.vertical=true
+    scene.invalidate()
+    let _=scene.step_with(s,mut shell,ui.OutlineText {},render)
+    scene.input_with(mut s,.Move {x:400.0,y:422.0},render,respond)
+    assert pane_cursor(scene,root,true) is .ResizeNS
+}

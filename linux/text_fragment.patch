@@ -1,6 +1,6 @@
 --- a/pkg/ui/view.blood
 +++ b/pkg/ui/view.blood
-@@ -21,6 +21,63 @@
+@@ -21,6 +21,58 @@
  namespace ui
 -
 +
@@ -12,17 +12,12 @@
 +    v.cursor_hints.push((v.decl.id[node.to_u64()],kind))
 +}
 +
-+pub fn Scene.hover_cursor<Msg>(w: ui.Scene<Msg>) -> ui.PointerCursor {
-+    let id = w.hovered()
-+    if !id.is_none() {
-+        if w.slab.v.decl.find(id) is .Some(ix) {
-+            if ui.engine.field_flags(w.slab.v.decl,ix.to_u64()).1 { return .Text }
-+            if w.slab.v.decl.msg[ix.to_u64()] is .Some(_) { return .Pointer }
-+        }
-+    }
-+    let input = w.eph.input_hover ?? return .Default
++pub fn Scene.input_cursor<Msg>(w: ui.Scene<Msg>) -> ui.PointerCursor {
++    let key = if w.eph.input_grip is .Some(grip) { grip.owner.key }
++        else if w.eph.input_hover is .Some(hit) { hit.owner.key }
++        else { return .Default }
 +    for hint in w.slab.v.cursor_hints {
-+        if hint.0.bits == input.owner.key { return hint.1 }
++        if hint.0.bits == key { return hint.1 }
 +    }
 +    .Default
 +}
@@ -65,13 +60,13 @@
 +    cursor_hints: Vec<(ui.Id,ui.PointerCursor)> = []
      window: u64 = 1
      decl: ui.engine.Decl
-@@ -29,4 +86,5 @@
+@@ -29,4 +81,5 @@
      /// The numbers `View.spring` keeps moving. Only one of a scene's two views holds any.
      springs: ui.engine.SpringBook = ui.engine.SpringBook {}
 +    fragments: Vec<ui.TextFragment> = []
      msgs: Vec<Msg>
      fields: Vec<ui.engine.FieldBinding>
-@@ -165,4 +223,6 @@
+@@ -165,4 +218,6 @@
      v.springs.begin()
      v.decl.clear()
 +    v.fragments.clear()

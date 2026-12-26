@@ -479,7 +479,7 @@ priv fn present_frame(mut win:ui.Window,mut scene:ui.Scene<Action>,kind:ui.engin
 
 priv fn run() -> u8 needs {
         Mac, Foundation, Lifecycle, Anchors, Controls, LineIndex, Editor, Bitmap, LanguageAssets, Typesetter, Canvas,
-        Gallery, EditorHost, Pictures, EditorKit, DefaultEditor, Finder, SearchControls, PickerHost,
+        Gallery, EditorHost, Pictures, EditorKit, PointerControls, DefaultEditor, Finder, SearchControls, PickerHost,
         TextControls, ShortcutHost, ui.WindowHost, std.os.Libc, std.sys.Clock, std.sys.Fs, std.sys.Random
 } {
     let pool=Lifecycle.pool()
@@ -584,7 +584,7 @@ priv fn run() -> u8 needs {
         let layout=resized || redraw || !(kind is .Idle)
         if layout || modified!=s.doc.dirty {update_modified(s,scene)}
         if layout || counters {update_stats(s,scene.vp().w,layout)}
-        pane_cursor(s,scene,mut win)
+        mac_pointer(mut win,scene,pane_cursor(scene,ui.key("main"),s.prefs.vertical))
         find_frame(mut s,mut scene)
         if !shown {
             resize_probe(Mac.desktop().window)
@@ -612,7 +612,7 @@ pub fn main() -> u8 {
     }
     provide {
         Mac, Foundation, Lifecycle, Anchors, Controls, LineIndex, Editor, Bitmap, LanguageAssets, Typesetter, Canvas,
-        Gallery, EditorHost, Pictures, EditorKit, DefaultEditor, Finder, SearchControls, PickerHost,
+        Gallery, EditorHost, Pictures, EditorKit, PointerControls, DefaultEditor, Finder, SearchControls, PickerHost,
         TextControls, ShortcutHost, ui.WindowHost, std.sys.SystemFs, std.sys.Random.Live, std.os.Libc,
         std.sys.Clock.Live
     } {run()}

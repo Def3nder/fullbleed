@@ -108,6 +108,8 @@ test "settings popup activates, reveals a keyboard selection and dismisses outsi
     let trigger=form.child("zoom").child("zoom").child("trigger")
     assert scene.a11y.speak(trigger).contains("100%")
     let .Some(anchor)=scene.rect_of(trigger) else {assert false;return}
+    scene.input_with(mut s,.Move {x:anchor.x+8.0,y:anchor.y+8.0},render_settings,settings_respond)
+    assert control_cursor(scene) is .Pointer
     s.menu_x=anchor.x
     s.menu_y=anchor.y
     s.menu_w=anchor.w

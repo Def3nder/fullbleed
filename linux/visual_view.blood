@@ -1,5 +1,83 @@
 namespace fullbleed
 
+// The editor owns selection. Resolve both clicks and cursors against the
+// same painted runs without adding child input handlers that steal presses.
+priv enum VisualControl {
+    Picture {run:u64}
+    Edit {run:u64}
+    Copy {run:u64}
+    Link {run:u64}
+    Task {run:u64}
+}
+
+priv fn visual_control(s:Linux,i:u64,x:f32,y:f32,w:f32,active:u64,links:bool) -> Option<VisualControl> {
+    let line=s.visual.lines[i]
+    if y<line.y || y>=line.y+line.height || line.summary!=std.u64.MAX {return .None}
+    if line.picture!=std.u64.MAX && x>=line.x && x<=line.x+s.visual.spans[line.first].width {
+        return .Some(.Picture {run:line.picture})
+    }
+    if line.language!=std.u64.MAX && i!=active {
+        if x>w-154.0 && x<=w-104.0 && s.page.runs[line.language].arg=="mermaid" {
+            return .Some(.Edit {run:line.language+2})
+        }
+        if x>w-104.0 && x<w-28.0 {return .Some(.Copy {run:std.num.min(line.language+2,s.page.runs.len()-1)})}
+    }
+    if line.task!=std.u64.MAX && x>line.x-29.0 && x<line.x-6.0 {return .Some(.Task {run:line.task})}
+    for j in line.first..line.last {
+        let part=s.visual.spans[j]
+        if x<part.x || x>part.x+part.width || part.run>=s.page.runs.len() {continue}
+        let k=s.page.runs[part.run].kind
+        if links && (k=="link" || k=="footnote") {return .Some(.Link {run:part.run})}
+        if part.math_height>0.0 {return .Some(.Edit {run:part.run})}
+    }
+    .None
+}
+
+priv fn visual_cursor(s:Linux,scene:ui.Scene<Action>) -> ui.PointerCursor {
+    let frame=scene.rect_of(ui.key("desktop").child("main").child("body").child("panes").child("source")) ?? return .Text
+    let x=scene.eph.pointer_x-frame.x
+    let y=scene.eph.pointer_y-frame.y+s.visual.scroll
+    if s.visual.lines.is_empty() || s.dragging {return .Text}
+    if s.visual.metadata.height>0.0 && y<s.visual.metadata.height+21.0 {return .Default}
+    let i=visual_target(s,x,y)
+    if visual_control(s,i,x,y,frame.w,visual_at(s.visual,s.d.sel.caret),true).is_some() {.Pointer} else {.Text}
+}
+
+test "Linux Visual actions show a hand without intercepting editor clicks" {
+    provide {ui.WindowHost,SyntaxHost} {
+        let t=std.json.decode<Theme>(linux_theme()) ?? {assert false;return}
+        let s=Linux {d:draft("test.md","- [ ] task\n\n[Link](https://example.com)",false),palette:move t,mode:"visual"}
+        let win=ui.Window.headless(.Light)
+        refresh(mut s,1000.0,500.0,false)
+        visual_refresh(mut s,win,1000.0,500.0,false)
+        let scene=ui.Scene.open<Action>(2048,1000.0,500.0)
+        let _=scene.step_with(s,mut win,ui.OutlineText {},draw)
+        let task=s.visual.lines[0]
+        let y=content_top(s)+task.y+task.height*0.5
+        scene.input_with(mut s,.Move {x:task.x+4.0,y},draw,queue)
+        assert linux_cursor(s,scene) is .Text
+        let x=task.x-18.0
+        scene.input_with(mut s,.Move {x,y},draw,queue)
+        assert linux_cursor(s,scene) is .Pointer
+        scene.input_with(mut s,.Down {x,y},draw,queue)
+        assert !s.pending.is_empty() && s.pending[s.pending.len()-1].op=="task"
+        scene.input_with(mut s,.Up {x,y},draw,queue)
+        let link_x=0.0f32
+        let link_y=0.0f32
+        for line in s.visual.lines {
+            for j in line.first..line.last {
+                let span=s.visual.spans[j]
+                if s.page.runs[span.run].kind!="link" {continue}
+                link_x=span.x+span.width*0.5
+                link_y=content_top(s)+line.y+line.height*0.5
+            }
+        }
+        assert link_x>0.0
+        scene.input_with(mut s,.Move {x:link_x,y:link_y},draw,queue)
+        assert linux_cursor(s,scene) is .Pointer
+    }
+}
+
 priv fn visual_px(mut v:ui.View<Action>,s:Linux,part:VisualSpan,pos:u64) -> f32 {
     if pos<=part.start {return part.x}
     if pos>=part.end {return part.x+part.width}
@@ -168,34 +246,20 @@ priv fn visual_editor(mut v:ui.View<Action>,s:Linux,t:Theme,w:f32,h:f32) {
             let i=visual_target(s,e.x,e.y+scroll)
             let line=s.visual.lines[i]
             if line.summary!=std.u64.MAX {return .Pass}
-            if press && line.picture!=std.u64.MAX && e.x>=line.x && e.x<=line.x+s.visual.spans[line.first].width {
-                let r=s.page.runs[line.picture]
-                if r.kind=="equation" || (r.kind=="diagram" && e.kind is .Down {button:.Left,clicks:2}) {
-                    return .Send(Action {op:"editFigure",index:line.picture})
-                }
-                return .Send(Action {op:"picture",text:if r.kind=="image" {r.arg.clone()} else {r.rendered.clone()}})
-            }
-            if press && line.language!=std.u64.MAX && i!=active && e.x>w-154.0 && e.x<=w-104.0 && s.page.runs[line.language].arg=="mermaid" {
-                return .Send(Action {op:"editFigure",index:line.language+2})
-            }
-            if press {
-                for j in line.first..line.last {
-                    let part=s.visual.spans[j]
-                    if e.mods.cmd && e.x>=part.x && e.x<=part.x+part.width && part.run<s.page.runs.len() {
-                        let r=s.page.runs[part.run]
-                        if r.kind=="link" || r.kind=="footnote" {return .Send(Action {op:"followLink",index:part.run})}
+            if visual_control(s,i,e.x,e.y+scroll,w,active,e.mods.cmd) is .Some(hit) {
+                match hit {
+                    .Picture {run} => {
+                        let r=s.page.runs[run]
+                        if r.kind=="equation" || (r.kind=="diagram" && e.kind is .Down {button:.Left,clicks:2}) {
+                            return .Send(Action {op:"editFigure",index:run})
+                        }
+                        return .Send(Action {op:"picture",text:if r.kind=="image" {r.arg.clone()} else {r.rendered.clone()}})
                     }
-                    if part.math_height>0.0 && e.x>=part.x && e.x<=part.x+part.width {
-                        return .Send(Action {op:"editFigure",index:part.run})
-                    }
+                    .Edit {run} => {return .Send(Action {op:"editFigure",index:run})}
+                    .Copy {run} => {return .Send(Action {op:"copyCode",text:s.page.runs[run].text.clone()})}
+                    .Link {run} => {return .Send(Action {op:"followLink",index:run})}
+                    .Task {run} => {return .Send(Action {op:"task",index:run})}
                 }
-            }
-            if press && line.language!=std.u64.MAX && i!=active && e.x>w-104.0 && e.x<w-28.0 {
-                let run=std.num.min(line.language+2,s.page.runs.len()-1)
-                return .Send(Action {op:"copyCode",text:s.page.runs[run].text.clone()})
-            }
-            if press && line.task!=std.u64.MAX && e.x>line.x-29.0 && e.x<line.x-6.0 {
-                return .Send(Action {op:"task",index:line.task})
             }
             let op=if e.kind is .Down {button:.Left,clicks:3} {"visualLine"}
                 else if e.kind is .Down {button:.Left,clicks:2} {"visualWord"}

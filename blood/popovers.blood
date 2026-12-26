@@ -36,7 +36,7 @@ priv fn render_detached(s:State,mut v:ui.View<Action>) {
     }
 }
 
-priv fn pane_frame(mut s:State,mut pane:ui.Window,mut scene:ui.Scene<Action>,mut events:[ui.engine.HostEvent],redraw:bool) needs {Mac,Foundation,Anchors,PickerHost,Controls,ui.WindowHost} {
+priv fn pane_frame(mut s:State,mut pane:ui.Window,mut scene:ui.Scene<Action>,mut events:[ui.engine.HostEvent],redraw:bool) needs {Mac,Foundation,Anchors,PickerHost,Controls,PointerControls,EditorKit,Typesetter,ui.WindowHost} {
     if s.detached.is_empty() {pane.close();return}
     let opening=!pane.is_open()
     let night=s.themes[s.theme].dark
@@ -53,6 +53,7 @@ priv fn pane_frame(mut s:State,mut pane:ui.Window,mut scene:ui.Scene<Action>,mut
     // this synchronous submission without registering it for live layout.
     if opening {Foundation.put(Mac.session(),PickerHost.panel(pane.host_handle()),ns("openingPane"))}
     present_frame(mut pane,mut scene,kind)
+    mac_pointer(mut pane,scene,control_cursor(scene))
     if opening {
         Foundation.remove(Mac.session(),ns("openingPane"))
         // AppKit may constrain a restored frame inside set_visible's zero-heap

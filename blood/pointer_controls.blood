@@ -14,9 +14,33 @@ priv extern service PointerControls {
     @objc_class("NSCursor") fn cursors() -> Cocoa
     @objc("pointingHandCursor") fn hand(cls:Cocoa) -> Cocoa
     @objc("IBeamCursor") fn beam(cls:Cocoa) -> Cocoa
+    @objc("resizeLeftRightCursor") fn horizontal(cls:Cocoa) -> Cocoa
+    @objc("resizeUpDownCursor") fn vertical(cls:Cocoa) -> Cocoa
+    @objc("currentCursor") fn current(cls:Cocoa) -> Cocoa
     @objc("set") fn cursor(obj:Cocoa)
     fn copied(view:Cocoa,value:Cocoa) = "fullbleed_copied"
 
+}
+
+// pkg/ui updates cursor rectangles, but motion over an overlay isn't
+// forwarded to AppKit. Apply the shape immediately, including during a
+// captured drag across an NSTextView. A sibling leave (-1,-1) hands the
+// cursor back to TextKit, which knows about links and read-only regions.
+priv fn mac_pointer(mut win:ui.Window,scene:ui.Scene<Action>,kind:ui.PointerCursor) needs {Mac,ui.WindowHost,PointerControls,PickerHost,EditorKit,Typesetter} {
+    let held=scene.eph.input_grip.is_some() || !scene.drag_id().is_none()
+    if kind==win.cursor && !held {return}
+    if !win.set_cursor(kind) || Mac.testing() {return}
+    if !held && (scene.eph.pointer_x<0.0 || scene.eph.pointer_y<0.0) {return}
+    if !EditorKit.active(PickerHost.panel(win.host_handle())) {return}
+    let cls=PointerControls.cursors()
+    let cursor=match kind {
+        .ResizeEW => PointerControls.horizontal(cls)
+        .ResizeNS => PointerControls.vertical(cls)
+        .Pointer => PointerControls.hand(cls)
+        .Text => PointerControls.beam(cls)
+        .Default => Typesetter.arrow(cls)
+    }
+    if PointerControls.current(cls).raw!=cursor.raw {PointerControls.cursor(cursor)}
 }
 
 @export("fullbleed_pointer")

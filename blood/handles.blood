@@ -45,16 +45,6 @@ priv fn handle_resize(mut s:State,a:Action) -> bool needs {Mac,Foundation} {
     true
 }
 
-priv fn pane_cursor(s:State,scene:ui.Scene<Action>,mut win:ui.Window) needs {ui.WindowHost} {
-    let id=scene.hovered()
-    for name in ["divider","sidebarWidth","outlineWidth"] {
-        if name==s.resizing || id==ui.key("main").child(name).child("handle") {
-            let _=win.set_cursor(if name=="divider" && s.prefs.vertical {.ResizeNS} else {.ResizeEW})
-            return
-        }
-    }
-}
-
 priv fn pane_handles(mut v:ui.View<Action>,s:State,t:Theme,w:f32,h:f32,left:f32,right:f32,top:f32) {
     let split=s.mode=="split" && s.detached.is_empty()
     if !split && left==0.0 && right==0.0 {return}
