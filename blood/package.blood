@@ -26,6 +26,8 @@ Package {
             "NSURLSessionConfiguration", "NSUndoManager", "NSUserDefaults", "NSValue",
             "NSWorkspace", "NativeText", "OffscreenApplication", "URL",
             "resizeLeftRightCursor", "resizeUpDownCursor", "currentCursor",
+            "activate", "collectionBehavior", "setCollectionBehavior:", "styleMask",
+            "screens", "mouseLocation", "isMiniaturized", "deminiaturize:",
             "URLByAppendingPathComponent:", "URLByDeletingLastPathComponent",
             "URLByResolvingSymlinksInPath", "URLForApplicationToOpenContentType:", "URLWithString:",
             "UTType", "accessibilityDisplayShouldIncreaseContrast", "actionTracking",

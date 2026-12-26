@@ -491,6 +491,7 @@ priv fn run() -> u8 needs {
     if !win.is_open() {return 1}
     let scene=ui.Scene.new<Action>(width,height)
     let s=State {}
+    let finder_launch=Foundation.count(files)>0
     let system_dark=start_application(mut s,win.host_handle(),files)
     defer {let _=set_agent_access(mut s,0)}
     let pane=ui.Window.headless(.Dark)
@@ -522,6 +523,11 @@ priv fn run() -> u8 needs {
             Lifecycle.drain(pool)
             pool=Lifecycle.pool()
             let .Some(e)=next_event(mut system_dark) else {break}
+            if e.op=="revealDocument" {
+                if shown {reveal_document(mut win,false)}
+                else {finder_launch=true}
+                continue
+            }
             if e.op=="invalid" {s.waiting=false;continue}
             if e.op=="contextSidebar" {
                 let key=ui.key("main").child("navigation").child("files")
@@ -588,7 +594,7 @@ priv fn run() -> u8 needs {
         find_frame(mut s,mut scene)
         if !shown {
             resize_probe(Mac.desktop().window)
-            win.set_visible(true)
+            if finder_launch {reveal_document(mut win,true)} else {win.set_visible(true)}
             show_application()
             shown=true
         }

@@ -139,6 +139,9 @@ test "Linux pane cursors stay captured over text and restore the editor cursor o
         for x in [240.0f32,1040.0f32,640.0f32] {
             scene.input_with(mut s,.Move {x,y:180.0},draw,queue)
             assert linux_cursor(s,scene) is .ResizeEW
+            scene.input_with(mut s,.Move {x:400.0,y:25.0},draw,queue)
+            assert linux_cursor(s,scene) is .Default
+            scene.input_with(mut s,.Move {x,y:180.0},draw,queue)
             scene.input_with(mut s,.Down {x,y:180.0},draw,queue)
             scene.input_with(mut s,.Move {x:400.0,y:180.0},draw,queue)
             assert linux_cursor(s,scene) is .ResizeEW
@@ -154,6 +157,8 @@ test "Linux pane cursors stay captured over text and restore the editor cursor o
         let _=scene.step_with(s,mut win,ui.OutlineText {},draw)
         scene.input_with(mut s,.Move {x:400.0,y},draw,queue)
         assert linux_cursor(s,scene) is .ResizeNS
+        scene.input_with(mut s,.Move {x:400.0,y:25.0},draw,queue)
+        assert linux_cursor(s,scene) is .Default
     }
 }
 

@@ -57,6 +57,9 @@ test "Mac pointer follows the pane handle, held drag, grip, controls and exit" {
     for x in [240.0f32,1020.0f32,630.0f32] {
         scene.input_with(mut s,.Move {x,y:200.0},render,respond)
         assert pane_cursor(scene,root,false) is .ResizeEW
+        scene.input_with(mut s,.Move {x:400.0,y:25.0},render,respond)
+        assert pane_cursor(scene,root,false) is .Default
+        scene.input_with(mut s,.Move {x,y:200.0},render,respond)
         scene.input_with(mut s,.Down {x,y:200.0},render,respond)
         scene.input_with(mut s,.Move {x:110.0,y:25.0},render,respond)
         assert pane_cursor(scene,root,false) is .ResizeEW
@@ -77,4 +80,6 @@ test "Mac pointer follows the pane handle, held drag, grip, controls and exit" {
     let _=scene.step_with(s,mut shell,ui.OutlineText {},render)
     scene.input_with(mut s,.Move {x:400.0,y:422.0},render,respond)
     assert pane_cursor(scene,root,true) is .ResizeNS
+    scene.input_with(mut s,.Move {x:400.0,y:25.0},render,respond)
+    assert pane_cursor(scene,root,true) is .Default
 }

@@ -376,6 +376,7 @@ static void smoke(int step){
             CHECK((!dropOn(dest,@[@"One.MD",@"local.png"])),"reject mixed selection");
             CHECK(![sessionState[@"events"] count],"no partial opens");
             CHECK(dropOn(dest,@[@"One.MD"]),"start screen accepts Markdown");
+            CHECK([sessionState[@"events"] count]==1,"dropping a file should not move the window");
             break;
         }
         case 501:
@@ -400,8 +401,29 @@ static void smoke(int step){
             break;
         case 506:CHECK([s isEqual:@"# Two\n"],"second tab");ACT(@"prevTab");break;
         case 507:CHECK([s isEqual:@"# One\n"],"first tab");ACT(@"prevTab");break;
-        case 508:
+        case 508:{
             CHECK([s isEqual:@"# Three\nUnsaved"],"drop preserved unsaved draft");
+            // A second Finder selection targets the existing editor. Exercise
+            // the open-documents handler without activating the user's Space.
+            sessionState[@"priorBehavior"]=@(window.collectionBehavior);
+            NSString *root=NSProcessInfo.processInfo.environment[@"FULLBLEED_ACK"];
+            NSAppleEventDescriptor *items=[NSAppleEventDescriptor listDescriptor];
+            for(NSString *name in @[@"One.MD",@"Two 🩸.markdown"]){
+                NSURL *url=[NSURL fileURLWithPath:[root stringByAppendingPathComponent:name]];
+                [items insertDescriptor:[NSAppleEventDescriptor descriptorWithFileURL:url] atIndex:0];
+            }
+            fullbleed_open_documents(items);
+            NSArray *events=sessionState[@"events"];
+            CHECK(events.count==3 && [events[0][@"op"] isEqual:@"revealDocument"],"one reveal before Finder opens");
+            step=619;break;
+        }
+        case 620:
+            CHECK([s isEqual:@"# Two\n"],"Finder switched to the last selected document");
+            CHECK(window.collectionBehavior==[sessionState[@"priorBehavior"] unsignedIntegerValue],"restore Space behavior");
+            ACT(@"prevTab");break;
+        case 621:ACT(@"prevTab");break;
+        case 622:
+            CHECK([s isEqual:@"# Three\nUnsaved"],"Finder preserved unsaved draft");
             fprintf(stderr,"TEST PASS\n");return;
         case 379:
             CHECK([s hasPrefix:@"---\ntitle: \"\"\n---\n\n"] && [pageText.string containsString:@"Done"] && sourceText.selectedRange.location==12,"create front matter in Visual");

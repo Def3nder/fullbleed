@@ -31,7 +31,7 @@ Package {
     name: "fullbleed"
     entry: "fullbleed.main"
     ffi: .Some { value: Ffi {
-        symbols: ["fb_rx_*", "fb_syntax", "fb_picture_*", "fb_desktop_*"]
+        symbols: ["fb_rx_*", "fb_syntax", "fb_picture_*", "fb_desktop_*", "unsetenv"]
         linux: Link {
             c_sources: ["tables.c","images.c","appearance.c","print.c","accessibility.c","x11_ime.c"]
             c_flags: [$includes]

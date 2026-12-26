@@ -274,7 +274,8 @@ priv fn run_linux(move d:Draft,paths:Vec<str>) -> u8 needs {std.sys.Fs,ui.Window
     let incoming=AgentChannel {}
     let endpoint=if paths.len()==1 && paths[0].starts_with("fullbleed:") {""} else {desktop_endpoint()}
     let primary=agent_access(mut launches.sockets.slice_mut(0,2),endpoint,true)
-    if !primary && !d.fresh && forward_launch(endpoint,paths) {return 0}
+    let activation=launch_token()
+    if !primary && !d.fresh && forward_launch(endpoint,paths,activation) {return 0}
     defer {
         close_client(mut incoming)
         let _=agent_access(mut launches.sockets.slice_mut(0,2),endpoint,false)
@@ -480,6 +481,10 @@ priv fn run_linux(move d:Draft,paths:Vec<str>) -> u8 needs {std.sys.Fs,ui.Window
         let active=scene.wants_frame()
         if !(kind is .Idle) || win.has_pending_submit() || (!active && (win.core.last_present_flags & 1u64)!=0) {
             let _=win.present(mut scene,kind,active)
+            if !activation.is_empty() {
+                DesktopInput.activate(win.core.host_handle(),activation)
+                activation=""
+            }
         }
         sync_composition(mut s,mut win,scene,false)
         if pane.is_open() {

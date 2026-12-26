@@ -28,15 +28,22 @@ priv fn launch_uris(paths:Vec<str>,cwd:str) -> str {
     if drop_paths(request).is_empty() {""} else {move request}
 }
 
-priv fn forward_launch(path:str,paths:Vec<str>) -> bool needs {std.os.Libc,std.sys.FsSys,std.sys.Env} {
+// The launcher's token belongs to one activation. Consume it before
+// starting worker threads or spawning a file picker or other helper.
+priv fn launch_token() -> str needs {std.sys.Env,DesktopInput} {
+    let token=std.sys.Env.var("XDG_ACTIVATION_TOKEN") ?? return ""
+    let _=DesktopInput.unset(c"XDG_ACTIVATION_TOKEN")
+    if token.len()>2048 {""} else {move token}
+}
+
+priv fn forward_launch(path:str,paths:Vec<str>,token:str) -> bool needs {std.os.Libc,std.sys.FsSys} {
     if path.is_empty() || paths.is_empty() {return false}
     let request=launch_uris(paths,std.sys.cwd() ?? return false)
     if request.is_empty() {return false}
     let fd=std.os.unix_connect_nonblocking(path) ?? return false
     defer std.os.close_quiet(move fd)
     if !same_user(fd) {return false}
-    let token=std.sys.Env.var("XDG_ACTIVATION_TOKEN") ?? ""
-    (exchange(fd,std.json.encode(DesktopOpen {uris:move request,token:move token})) ?? "")=="opened"
+    (exchange(fd,std.json.encode(DesktopOpen {uris:move request,token:token.clone()})) ?? "")=="opened"
 }
 
 priv fn receive_launch(mut s:Linux,request:str,win:ui.Window) -> bool needs {std.sys.Fs,ui.WindowHost,DesktopInput} {

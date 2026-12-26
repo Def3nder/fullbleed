@@ -30,7 +30,7 @@ done')
 test -n "$host"
 xdotool windowfocus --sync "$host"
 app=.build/linux/fullbleed
-env -u DISPLAY WAYLAND_DEBUG=1 "$app" open "$HOME/Before.md" >"$HOME/app.log" 2>&1 &
+env -u DISPLAY WAYLAND_DEBUG=1 XDG_ACTIVATION_TOKEN=first-launch "$app" open "$HOME/Before.md" >"$HOME/app.log" 2>&1 &
 pid=$!
 trap 'kill "$pid" "$compositor" 2>/dev/null || true' EXIT
 timeout 20 sh -c 'until [ -S "$XDG_RUNTIME_DIR/fullbleed/agent.sock" ]; do sleep .1; done'
@@ -210,7 +210,13 @@ sleep 2
 grep 'wl_data_offer.*receive.*text/uri-list' "$HOME/app.log" || { tail -20 "$HOME/app.log"; exit 1; }
 "$app" read | grep -q 'Wayland file drop'
 echo 'Wayland file drop and opening a path with spaces passed.'
-timeout 12 env -u DISPLAY "$app" open "$HOME/Before.md"
+timeout 12 env -u DISPLAY XDG_ACTIVATION_TOKEN=second-launch "$app" open "$HOME/Before.md"
 "$app" read | grep -q 'Before.md'
+if grep -q 'global(.*"xdg_activation_v1"' "$HOME/app.log"; then
+    for token in first-launch second-launch; do
+        test "$(grep -c "xdg_activation_v1.*\.activate(\"$token\"" "$HOME/app.log")" -eq 1
+    done
+    echo 'Wayland requested activation once for each launch.'
+fi
 echo 'Second Wayland launch opened the document in the original process.'
 SESSION

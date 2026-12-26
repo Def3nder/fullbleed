@@ -27,6 +27,14 @@ priv extern service Lifecycle {
     @objc("createDirectoryAtURL:withIntermediateDirectories:attributes:error:") fn mkdir(manager:Cocoa,folder:Cocoa,parents:bool,attrs:u64,error:u64) -> bool
     @objc("removeObjectAtIndex:") fn remove(array:Cocoa,index:u64)
     @objc("copy") fn copy(obj:Cocoa) -> Cocoa
+    @objc("screens") fn displays(cls:Cocoa) -> Cocoa
+    @objc("mouseLocation") fn mouse(cls:Cocoa) -> CocoaPoint
+    @objc("collectionBehavior") fn behavior(window:Cocoa) -> u64
+    @objc("setCollectionBehavior:") fn set_behavior(window:Cocoa,value:u64)
+    @objc("styleMask") fn style(window:Cocoa) -> u64
+    @objc("isMiniaturized") fn minimized(window:Cocoa) -> bool
+    @objc("deminiaturize:") fn restore(window:Cocoa,sender:u64)
+    @objc("activate") fn activate(app:Cocoa)
 }
 
 priv fn prepare_application() -> Cocoa needs {Lifecycle,Mac,Foundation} {
@@ -75,6 +83,56 @@ priv fn host_command(op:str) -> Cocoa needs {Foundation} {
     cmd
 }
 
+// Finder can target another display even while the app's key window still
+// determines NSScreen.mainScreen. Use the pointer as the opening display.
+priv fn opening_screen() -> Option<Cocoa> needs {Lifecycle,Foundation,Anchors,Controls,ShortcutHost} {
+    let point=Lifecycle.mouse(ShortcutHost.events_class())
+    let screens=Lifecycle.displays(Anchors.screens())
+    for i in 0..Foundation.count(screens) {
+        let screen=Foundation.at(screens,i)
+        if contains_point(Controls.frame(screen),point.x,point.y) {return .Some(screen)}
+    }
+    Anchors.main_screen(Anchors.screens())
+}
+
+priv fn finder_frame(frame:CocoaRect,visible:CocoaRect) -> CocoaRect {
+    let w=std.num.min(frame.w,visible.w)
+    let h=std.num.min(frame.h,visible.h)
+    CocoaRect {x:visible.x+(visible.w-w)*0.5,y:visible.y+(visible.h-h)*0.5,w,h}
+}
+
+// Scope MoveToActiveSpace to the user's open request. Keep normal Dock
+// activation, full-screen windows and windows pinned to all Spaces intact.
+priv const window_fullscreen:u64=1u64 << 14
+priv const join_all_spaces:u64=1
+priv const move_to_active_space:u64=2
+
+priv fn reveal_document(mut win:ui.Window,first:bool) needs {Mac,Foundation,Controls,Anchors,Lifecycle,ShortcutHost,ui.WindowHost} {
+    let window=Mac.desktop().window
+    let original=Lifecycle.behavior(window)
+    let fullscreen=(Lifecycle.style(window) & window_fullscreen)!=0
+    let move_space=!fullscreen && (original & (join_all_spaces | move_to_active_space))==0
+    if move_space {Lifecycle.set_behavior(window,original | move_to_active_space)}
+    defer {if move_space {Lifecycle.set_behavior(window,original)}}
+    if !fullscreen && !Mac.testing() && opening_screen() is .Some(screen) {
+        let current=Anchors.screen(window) ?? Cocoa {}
+        if current.raw!=screen.raw {
+            Anchors.place(window,finder_frame(Controls.frame(window),Anchors.usable(screen)),true)
+        }
+    }
+    if first {win.set_visible(true);return}
+    if Mac.testing() {return}
+    if Lifecycle.minimized(window) {Lifecycle.restore(window,0)}
+    Foundation.front(window,0)
+    Lifecycle.activate(Foundation.application(Foundation.application_class()))
+}
+
+// One reveal per selection, before a possible unsaved-changes prompt. File
+// drops and in-app navigation must never move the window between displays.
+priv fn finder_request(launch:Cocoa) needs {Foundation,Mac} {
+    if launch.raw==0 {Mac.enqueue(host_command("revealDocument"))}
+}
+
 priv fn route_file(path:Cocoa,launch:Cocoa,tab:bool) needs {Foundation,Mac} {
     if launch.raw!=0 {Foundation.append(launch,path);return}
     let cmd=host_command(if tab {"openTab"} else {"open"})
@@ -84,7 +142,11 @@ priv fn route_file(path:Cocoa,launch:Cocoa,tab:bool) needs {Foundation,Mac} {
 
 @export("fullbleed_open_file")
 pub fn receive_file(path:Cocoa) {
-    provide {Foundation,Mac} {route_file(path,Foundation.get(Mac.session(),ns("paths")) ?? Cocoa {},false)}
+    provide {Foundation,Mac} {
+        let launch=Foundation.get(Mac.session(),ns("paths")) ?? Cocoa {}
+        finder_request(launch)
+        route_file(path,launch,false)
+    }
 }
 
 // Validate the entire selection before queuing any opens. A drop uses the
@@ -116,12 +178,23 @@ pub fn receive_files(items:Cocoa) {
         let launch=Foundation.get(Mac.session(),ns("paths")) ?? Cocoa {}
         let n=Lifecycle.count(items)
         if n<=0 {return}
+        let requested=false
         for i in 0..n.to_u64() {
             let item=Lifecycle.descriptor(items,i.to_i64()+1) ?? continue
             let url=Lifecycle.file(item) ?? continue
-            if Lifecycle.local(url) {route_file(Foundation.path(url),launch,n>1)}
+            if !Lifecycle.local(url) {continue}
+            if !requested {finder_request(launch);requested=true}
+            route_file(Foundation.path(url),launch,n>1)
         }
     }
+}
+
+test "Finder placement preserves size where possible and fits smaller secondary displays" {
+    let frame=CocoaRect {x:10.0,y:50.0,w:1260.0,h:830.0}
+    let left=finder_frame(frame,CocoaRect {x:-1440.0,y:40.0,w:1440.0,h:860.0})
+    assert left.x== -1350.0 && left.y==55.0 && left.w==1260.0 && left.h==830.0
+    let right=finder_frame(frame,CocoaRect {x:1920.0,y:-120.0,w:1024.0,h:720.0})
+    assert right.x==1920.0 && right.y== -120.0 && right.w==1024.0 && right.h==720.0
 }
 
 priv fn start_application(mut s:State,host:u64,files:Cocoa) -> bool needs {std.os.Libc,Lifecycle,Mac,Foundation,ShortcutHost} {
