@@ -22,7 +22,8 @@ sleep .7
 xdotool type --delay 60 Draft
 sleep .4
 cd "$HOME"
-timeout 12 "$app" open "Two #2.md" Three.md
+# Forcing XWayland with an empty variable should share the X11 endpoint.
+timeout 12 env WAYLAND_DISPLAY="" "$app" open "Two #2.md" Three.md
 xdotool getwindowname "$id" | grep -F Three.md
 xdotool key ctrl+shift+Tab
 sleep .4

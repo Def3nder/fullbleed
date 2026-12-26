@@ -7,7 +7,8 @@ priv struct DesktopOpen {uris:str,token:str=""}
 // Only reuse the transport. Agent permissions and requests never go here.
 priv fn desktop_endpoint() -> str needs {std.sys.Env} {
     let runtime=std.sys.Env.var("XDG_RUNTIME_DIR") ?? ""
-    let display=std.sys.Env.var("WAYLAND_DISPLAY") ?? std.sys.Env.var("DISPLAY") ?? ""
+    let display=std.sys.Env.var("WAYLAND_DISPLAY") ?? ""
+    if display.is_empty() {display=std.sys.Env.var("DISPLAY") ?? ""}
     if !runtime.starts_with("/") || display.is_empty() {return ""}
     let key=ui.key(display).child(settings_directory()).bits
     let path=std.path.join(runtime,"fullbleed-open-$key/open.sock")
