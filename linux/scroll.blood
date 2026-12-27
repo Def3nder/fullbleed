@@ -1,10 +1,52 @@
 namespace fullbleed
 
 priv struct EditorScroll {
+    wheel_rows:f32=0.0
+    wheel_cols:f32=0.0
     axis:str=""
     grab:f32=0.0
     preview:Option<f32> =.None
     edge:SelectionEdge=SelectionEdge {}
+}
+
+priv fn wheel_units(value:i32,percent:u64) -> i32 {
+    let scaled=value.to_i64()*percent.to_i64()
+    std.num.clamp((scaled+if scaled<0 {-50} else {50})/100,std.i32.MIN.to_i64(),std.i32.MAX.to_i64()).to_i32()
+}
+
+// Host events carry sixteenths of a point. Keep them through the action queue,
+// including multiple trackpad events received before the next layout.
+priv fn wheel_action(delta:f32,horizontal:bool,limit:u64) -> ui.Reply<Action> {
+    if delta==0.0 {return .Pass}
+    let op=if horizontal {if delta>0.0 {"scrollRight"} else {"scrollLeft"}}
+        else if delta>0.0 {"scrollDown"} else {"scrollUp"}
+    .Send(Action {op,index:(delta.abs()*16.0).to_u64(),target:limit})
+}
+
+priv fn wheel_cells(current:u64,limit:u64,delta:f32,cell:f32,mut remainder:f32) -> u64 {
+    if cell<=0.0 {return current}
+    let distance=remainder+delta
+    let whole=(distance.abs()/cell).to_u64()
+    let next=if distance<0.0 {current-std.num.min(whole,current)} else {std.num.min(limit,current+whole)}
+    remainder=if distance<0.0 {
+        if next==0 {0.0} else {distance+whole.to_f32()*cell}
+    } else if next==limit {0.0} else {distance-whole.to_f32()*cell}
+    next
+}
+
+test "Linux wheel travel depends on distance, including subpixel input and reversal" {
+    let rest=0.0f32
+    let row=0u64
+    for _ in 0..87 {row=wheel_cells(row,100,0.25,22.0,mut rest)}
+    assert row==0 && rest==21.75
+    assert wheel_cells(row,100,0.25,22.0,mut rest)==1 && rest==0.0
+    assert wheel_cells(1,100,48.0,22.0,mut rest)==3 && rest==4.0
+    assert wheel_cells(3,100,-26.0,22.0,mut rest)==2 && rest==0.0
+    assert wheel_cells(0,100,-8.0,22.0,mut rest)==0 && rest==0.0
+    assert wheel_cells(0,100,16.0,8.0,mut rest)==2
+    assert wheel_units(384,50)==192 && wheel_units(-384,150)==-576
+    assert wheel_units(384,100)==384 && wheel_units(0,300)==0
+    assert wheel_action(0.0,false,100) is .Pass
 }
 
 priv struct SelectionEdge {
@@ -71,10 +113,7 @@ priv fn selection_drag(x:f32,y:f32,w:f32,h:f32) -> Action {
 }
 
 priv fn step_cells(current:u64,limit:u64,delta:f32,mut carry:f32) -> u64 {
-    let amount=delta+carry
-    let whole=(if amount<0.0 {0.0-amount} else {amount}).to_u64()
-    carry=if amount<0.0 {amount+whole.to_f32()} else {amount-whole.to_f32()}
-    if amount<0.0 {current-std.num.min(current,whole)} else {std.num.min(current+whole,limit)}
+    wheel_cells(current,limit,delta,1.0,mut carry)
 }
 
 priv fn extend_at_edge(mut s:Linux,win:ui.Window,now:u64) needs {ui.WindowHost} {

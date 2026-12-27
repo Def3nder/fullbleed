@@ -46,6 +46,14 @@ priv fn checkbox(mut v:ui.View<Action>,t:Theme,checked:bool,index:u64) {
     v.spacer("inset$index",fixed(10.0),fixed(1.0))
 }
 
+priv fn inline_size(r:Run) -> f32 {
+    if r.size>16 {r.size.to_f32()*0.9} else {14.0}
+}
+
+priv fn inline_inset(r:Run) -> f32 {
+    if r.kind=="inline" && r.size>16 {inline_size(r)*0.2} else {0.0}
+}
+
 priv fn paragraph(mut v:ui.View<Action>,p:Page,t:Theme,start:u64,end:u64,w:f32,align:str,pictures:LinuxPictures,sel:ReadingSelection) {
     let line:u64=0
     let part:u64=0
@@ -100,7 +108,12 @@ priv fn paragraph(mut v:ui.View<Action>,p:Page,t:Theme,start:u64,end:u64,w:f32,a
         let key=k=="keycap"
         let mono=k=="inline" || k=="math" || k=="equation"
         let face=if mono {ui.FACE_MONO} else if r.bold {ui.FACE_USER+1u8} else {ui.FACE_USER}
-        let size:f32=if k=="footnote" || key {13.0} else if r.size==16 {15.5} else {r.size.to_f32()}
+        let heading=r.size>16
+        let size:f32=if k=="footnote" || key {13.0} else if r.size==16 {15.5}
+            else if k=="inline" {inline_size(r)} else {r.size.to_f32()}
+        // Heading runs can be over twice the size of body text. Allow room for
+        // descenders and keep the painted box and selection bounds identical.
+        let height=if heading && !key {r.size.to_f32()*1.25+3.0} else {size+4.0}
         let font=ui.Font.sized(size,face)
         let ink=if key {t.ink.clone()} else {run_ink(r,t)}
         let st=v.style(ui.Style {font,color:.Some(color(ink))})
@@ -109,15 +122,15 @@ priv fn paragraph(mut v:ui.View<Action>,p:Page,t:Theme,start:u64,end:u64,w:f32,a
         let i:u64=0
         while i<text.len() {
             let stop=text.find_from("\n",i) ?? text.len()
-            let pad:f32=if key {12.0} else {0.0}
+            let pad:f32=if key {12.0} else {inline_inset(r)*2.0}
             let n=fragment(mut v,text[i..stop],font,room-pad,part==0)
             if n>0 {
                 let span=text[i..i+n]
                 let width=v.measure_text(span,font)+pad
                 room-=width
                 if k=="footnote" || k=="link" {
-                    v.stack("part$part",ui.Box {w:fixed(width),h:fixed(if k=="footnote" {24.0} else {size+4.0})}) {mut v =>
-                        reading_highlight(mut v,sel,t,j,i,span,font,0.0,size+4.0)
+                    v.stack("part$part",ui.Box {w:fixed(width),h:fixed(if k=="footnote" {24.0} else {height})}) {mut v =>
+                        reading_highlight(mut v,sel,t,j,i,span,font,0.0,height)
                         v.text("reference",span,st)
                         if k=="link" {fill(mut v,"underline",0.0,size+3.0,width,1.0,ink,0.0)}
                     }
@@ -128,16 +141,17 @@ priv fn paragraph(mut v:ui.View<Action>,p:Page,t:Theme,start:u64,end:u64,w:f32,a
                         bg:if r.marked {.Some(color(marked_bg(t)))} else if key {.Some(color(t.hover))}
                             else if mono {.Some(color(t.code))} else {.None},
                         border_w:if key {1.0} else {0.0},border:.Some(color(t.line))})
-                    v.stack("part$part",ui.Box {style:bg,w:fixed(width),h:fixed(22.0)}) {mut v =>
-                        reading_highlight(mut v,sel,t,j,i,span,font,pad*0.5,22.0)
+                    let box_h=std.num.max(22.0f32,height)
+                    v.stack("part$part",ui.Box {style:bg,w:fixed(width),h:fixed(box_h)}) {mut v =>
+                        reading_highlight(mut v,sel,t,j,i,span,font,pad*0.5,box_h)
                         v.row("center",ui.Box {h:.Fill,align:.Center,pad:ui.Insets {left:pad*0.5}}) {mut v =>
                             v.text("value",span,st)
                         }
-                        if r.strike {fill(mut v,"strike",0.0,11.0,width,1.25,t.muted,0.0)}
+                        if r.strike {fill(mut v,"strike",0.0,box_h*0.5,width,1.25,t.muted,0.0)}
                     }
                 } else {
-                    v.stack("part$part",ui.Box.fixed(width,size+4.0)) {mut v =>
-                        reading_highlight(mut v,sel,t,j,i,span,font,0.0,size+4.0)
+                    v.stack("part$part",ui.Box.fixed(width,height)) {mut v =>
+                        reading_highlight(mut v,sel,t,j,i,span,font,0.0,height)
                         v.text("ink",span,st)
                     }
                 }

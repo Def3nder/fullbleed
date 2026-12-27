@@ -1,0 +1,43 @@
+--- a/pkg/ui/linux/shaders.wgsl.inc
++++ b/pkg/ui/linux/shaders.wgsl.inc
+@@ -785,8 +785,38 @@
+     } else if (clipped(m.clip, in.pt)) {
+         discard;
+     }
+-    let c = textureSampleLevel(image_tex, image_samp, in.uv, 0.0);
+-    let out_col = vec4<f32>(c.rgb * c.a, c.a) * f16x4(m.tint) * clip_cov;
++    // A single bilinear lookup misses strokes when a recording is reduced
++    // by more than 2x. Sample across the physical pixel, without generating
++    // a mip chain or allocating another texture on every animation frame.
++    let pixel = abs(m.uv.zw - m.uv.xy) / max(m.rect.zw * u.scale, vec2f(1.0));
++    let footprint = pixel * vec2f(textureDimensions(image_tex, 0));
++    var rgba: vec4f;
++    if (min(footprint.x, footprint.y) > 2.0) {
++        let d = pixel * 0.25;
++        let a = textureSampleLevel(image_tex, image_samp, in.uv - d, 0.0);
++        let b = textureSampleLevel(image_tex, image_samp, in.uv + d, 0.0);
++        let c = textureSampleLevel(image_tex, image_samp, in.uv + vec2f(d.x, -d.y), 0.0);
++        let e = textureSampleLevel(image_tex, image_samp, in.uv + vec2f(-d.x, d.y), 0.0);
++        let alpha = (a.a + b.a + c.a + e.a) * 0.25;
++        var rgb = (a.rgb*a.a + b.rgb*b.a + c.rgb*c.a + e.rgb*e.a) * 0.25;
++        // Restore local contrast for fine lettering, bounded by the taps
++        // so solid fills and transparent boundaries cannot develop halos.
++        if (alpha == 1.0) {
++            let x = vec2f(pixel.x, 0.0);
++            let y = vec2f(0.0, pixel.y);
++            let surround = (textureSampleLevel(image_tex, image_samp, in.uv - x, 0.0).rgb +
++                            textureSampleLevel(image_tex, image_samp, in.uv + x, 0.0).rgb +
++                            textureSampleLevel(image_tex, image_samp, in.uv - y, 0.0).rgb +
++                            textureSampleLevel(image_tex, image_samp, in.uv + y, 0.0).rgb) * 0.25;
++            rgb = clamp(rgb + 0.25 * (rgb - surround),
++                        min(min(a.rgb,b.rgb),min(c.rgb,e.rgb)), max(max(a.rgb,b.rgb),max(c.rgb,e.rgb)));
++        }
++        rgba = vec4f(rgb, alpha);
++    } else {
++        let c = textureSampleLevel(image_tex, image_samp, in.uv, 0.0);
++        rgba = vec4f(c.rgb * c.a, c.a);
++    }
++    let out_col = rgba * f16x4(m.tint) * clip_cov;
+     if (out_col.a <= 0.0005) { discard; }
+     return out_col;
+ }

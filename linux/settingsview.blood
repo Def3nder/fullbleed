@@ -28,6 +28,7 @@ priv fn linux_settings_rows(page:str,settings:LinuxSettings,narrow:bool,detached
         return [
             SettingRow {kind:"section",title:"Writing"},
             SettingRow {kind:"zoom",title:"Zoom",value:p.scale},
+            SettingRow {kind:"ratio",key:"scroll_speed",title:"Scroll speed",label:"Reset",minimum:25,maximum:300,reset:100,value:p.scroll_speed},
             setting_switch("slash",if narrow {"Enable / commands"} else {"Enable / commands in Source and Visual"},p.slash),
             setting_switch("numbers","Show line numbers in Source",p.numbers),
             setting_switch("wrap","Wrap long lines in Source",p.wrap),

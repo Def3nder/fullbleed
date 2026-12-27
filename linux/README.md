@@ -21,6 +21,8 @@ sudo apt install liblzma5 libcurl4t64 libgdk-pixbuf-2.0-0 libglib2.0-0t64 \
 
 Install the Vulkan driver for your GPU. Mesa users can install `mesa-vulkan-drivers`.
 
+Both packages include 64 px and 256 px desktop icons. The archive installer refreshes the desktop icon cache when either `gtk4-update-icon-cache` or `gtk-update-icon-cache` is available. If you see a generic icon after an upgrade, rerun `./install.sh` from the new archive.
+
 ## Build and run
 
 Install Blood 0.0.24, Git, Cargo and Python 3 with lzma support on the build host. The build generates grammar tables and packs the language icons. The editor, CLI and MCP server run from the same Blood executable.
@@ -55,7 +57,8 @@ Run `make linux-install` on Linux to install the executable, launcher and icon u
 - Edit formatted text in Visual. Lists and tasks continue on Return. Toggle a checkbox to change the source. Use **Aa** for common Markdown formatting. The download-shaped button saves the file.
 - Double-click to select a word or triple-click to select a line across soft wraps. Use **Ctrl+Left/Right** to move by word, **Ctrl+Backspace/Delete** to delete by word, **Ctrl+Home/End** to jump to the document edges and **Page Up/Down** to move by a screen. Hold **Shift** to extend the selection.
 - Select several lines and use **Tab** or **Shift+Tab** to indent or unindent them together. Visual table cells keep their own Tab navigation. YAML editing uses two spaces per level.
-- Turn off wrapping in **Settings → Editor** to scroll horizontally in Source using Shift and the mouse wheel.
+- Adjust **Settings → Editor → Scroll speed** to scale wheel or trackpad movement in Source, Visual and Preview. Reset returns to 100%. This setting leaves your desktop preferences unchanged.
+- Turn off wrapping in **Settings → Editor** to scroll horizontally in Source with a trackpad, horizontal wheel or Shift and the mouse wheel.
 - In Visual or Preview, click a code block's language button and type to filter the list. Selecting a language changes the opening fence. Highlighting uses the same Blood grammar engine and 206-language catalog as macOS. Blocks over 250,000 bytes skip highlighting.
 - In Visual, click a table cell to edit it. Use Tab and Shift+Tab to move between cells and Return for a line break. Typing a pipe escapes it. Missing cells in short rows get their delimiters on the first edit. **Ctrl+Shift+M** aligns the pipes in the current table. Enable automatic alignment in **Settings → Editor** to do this when leaving an edited table.
 - Use `/properties` to add or jump to YAML frontmatter. Expand **Properties** in Visual or Preview to inspect nested fields. Choose **Edit YAML** in Visual, then **Done** when you finish.

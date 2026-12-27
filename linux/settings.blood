@@ -16,6 +16,7 @@ priv struct LinuxPreferences {
     numbers:bool=true
     wrap:bool=true
     scale:u64=100
+    scroll_speed:u64=100
     code_numbers:bool=true
     current:bool=true
     stats:bool=true
@@ -73,6 +74,7 @@ priv fn load_preferences(dir:str) -> LinuxPreferences needs {std.sys.Fs} {
     if shortcut_error(commands(p))!="" {p.bindings=[]}
     p.ratio=std.num.clamp(p.ratio,20,80)
     p.scale=std.num.clamp(p.scale,80,150)
+    p.scroll_speed=std.num.clamp(p.scroll_speed,25,300)
     move p
 }
 
@@ -219,6 +221,7 @@ priv fn settings_action(mut s:Linux,a:Action) -> bool needs {std.sys.Fs} {
             s.settings.prefs.reverse=a.index%2==0
         }
         else if a.text=="sync" {s.settings.prefs.sync=on}
+        else if a.text=="scroll_speed" {s.settings.prefs.scroll_speed=std.num.clamp(a.index,25,300)}
         else if a.text=="ratio" {s.ratio=std.num.clamp(a.index,20,80).to_f32()/100.0}
         else {return true}
         save_settings(mut s)
@@ -232,10 +235,11 @@ test "Linux preferences respect XDG, keep empty drafts editable and bound layout
     assert config_root("","")==""
     provide {std.sys.MemFs} {
         let dir="/config/fullbleed"
-        let p=LinuxPreferences {editor:"visual",theme:"Night",ratio:99,reverse:true,vertical:true,sync:true,numbers:false,wrap:false}
+        let p=LinuxPreferences {editor:"visual",theme:"Night",ratio:99,scroll_speed:175,reverse:true,vertical:true,sync:true,numbers:false,wrap:false}
         assert write_preferences(dir,p)
         let saved=load_preferences(dir)
         assert saved.ratio==80 && saved.reverse && saved.vertical && saved.sync && !saved.numbers && saved.theme=="Night" && !saved.wrap
+        assert saved.scroll_speed==175
         assert initial_mode(saved,0)=="visual" && initial_mode(saved,1)=="split"
         std.sys.write_text("$dir/settings.json","{bad") ?? {assert false;return}
         assert load_preferences(dir).numbers

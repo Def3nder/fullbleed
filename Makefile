@@ -159,6 +159,8 @@ linux-package: linux $(if $(wildcard extras/notices.py),.build/ThirdParty.txt)
 linux-install: linux
 	install -Dm755 .build/linux/fullbleed "$(DESTDIR)$(LINUX_PREFIX)/bin/fullbleed"
 	install -Dm644 site/assets/app.png "$(DESTDIR)$(LINUX_PREFIX)/share/icons/hicolor/64x64/apps/fullbleed.png"
+	install -Dm644 linux/fullbleed.png "$(DESTDIR)$(LINUX_PREFIX)/share/icons/hicolor/256x256/apps/fullbleed.png"
+	if [ -z "$(DESTDIR)" ]; then sh linux/refresh-icons.sh "$(LINUX_PREFIX)/share/icons/hicolor"; fi
 	install -Dm644 linux/fullbleed.desktop "$(DESTDIR)$(LINUX_PREFIX)/share/applications/fullbleed.desktop"
 	install -Dm644 linux/fullbleed-themes.desktop "$(DESTDIR)$(LINUX_PREFIX)/share/applications/fullbleed-themes.desktop"
 	if [ -z "$(DESTDIR)" ] && command -v update-desktop-database >/dev/null; then \

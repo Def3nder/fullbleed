@@ -7,7 +7,7 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp" 2>/dev/null || { sleep .5; rm -rf "$tmp"; }' EXIT
 export HOME="$tmp" XDG_CONFIG_HOME="$tmp/config" XDG_RUNTIME_DIR="$tmp" FULLBLEED_SOCKET="$tmp/agent.sock"
 mkdir -p "$XDG_CONFIG_HOME/fullbleed"
-echo '{"agent":"read","initial":"write","wrap":false,"theme":"Dark"}' > "$XDG_CONFIG_HOME/fullbleed/settings.json"
+echo '{"agent":"read","initial":"write","wrap":false,"theme":"Dark","scroll_speed":50}' > "$XDG_CONFIG_HOME/fullbleed/settings.json"
 awk 'BEGIN{ for (i=1;i<=120;i++) {for (j=1;j<=25;j++) printf "line%03d-%03d ", i,j; printf "\n"} }' > "$HOME/list.md"
 xvfb-run -a -s '-screen 0 1320x880x24 -nolisten tcp' sh -eu <<'SESSION'
 app=.build/linux/fullbleed
@@ -41,6 +41,17 @@ edge_drag() {
     sleep .4
     test "$(selection)" = "$1 $2"
 }
+
+# Eleven wheel ticks at half speed should move six rows (11 × 12 / 22).
+move 68 98
+xdotool click --repeat 11 --delay 30 5
+sleep .5
+xdotool click 1
+sleep .4
+set -- $(selection)
+test "$(($1 / 301))" -eq 6
+xdotool key ctrl+Home
+sleep .5
 
 # Jump down, click a row, grab the thumb off-center and drag past the top.
 down 893 550

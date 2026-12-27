@@ -151,7 +151,7 @@ priv fn settings_ratio(mut v:ui.View<Action>,t:Theme,item:SettingRow,w:f32) {
     let spec=ui.kit.SliderSpec {min:item.minimum.to_f32(),max:item.maximum.to_f32(),step:1.0,width:size}
     v.stack("range",at(126.0,11.0,size,24.0)) {mut v =>
         ui.kit.slider(mut v,"ratio",item.title,item.value.to_f32(),spec,if t.dark {.Dark} else {.Light},
-            |value| Action {op:"setting",text:"ratio",index:value.to_u64()})
+            |value| Action {op:"setting",text:item.key.clone(),index:value.to_u64()})
     }
     label(mut v,"percent","${item.value}%",w-138.0,0.0,40.0,46.0,12.5,t.muted,ui.FACE_MEDIUM)
     settings_button(mut v,t,"balance",item.label,w-95.0,9.0,80.0,item.value!=item.reset,

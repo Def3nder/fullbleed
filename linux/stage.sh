@@ -20,7 +20,7 @@ sh linux/palette.sh > "$workspace/app/palette.blood"
 python3 linux/badges.py > "$workspace/app/badge_art.blood"
 {
     printf 'namespace fullbleed\npriv fn launch_art() -> str {"'
-    if [ -f site/assets/app.png ]; then base64 <site/assets/app.png | tr -d '\n'; fi
+    base64 <linux/fullbleed.png | tr -d '\n'
     printf '"}\n'
 } > "$workspace/app/launch_art.blood"
 cd "$workspace"
@@ -55,6 +55,8 @@ if ! cmp -s workspace.blood staged.workspace || ! cmp -s ../fetch/package.lock s
    ! cmp -s ../../../linux/activation.patch staged.activation ||
    ! cmp -s ../../../linux/window_frame.patch staged.frame ||
    ! cmp -s ../../../linux/fractional.patch staged.fractional ||
+   ! cmp -s ../../../linux/image_filter.patch staged.filter ||
+   ! cmp -s ../../../linux/wheel.patch staged.wheel ||
    ! cmp -s ../../../linux/font_fallback.patch staged.fonts ||
    ! cmp -s ../../../linux/text_fragment.patch staged.fragment ||
    ! cmp -s ../../../linux/clipboard.patch staged.clipboard ||
@@ -87,6 +89,9 @@ if ! cmp -s workspace.blood staged.workspace || ! cmp -s ../fetch/package.lock s
     cp ../../../linux/clipboard.patch staged.clipboard
     (cd ../../.. && git apply --directory=.build/linux/native linux/font_fallback.patch)
     (cd ../../.. && git apply --directory=.build/linux/native linux/fractional.patch)
+    (cd ../../.. && git apply --directory=.build/linux/native linux/image_filter.patch linux/wheel.patch)
+    cp ../../../linux/image_filter.patch staged.filter
+    cp ../../../linux/wheel.patch staged.wheel
     cp ../../../linux/fractional.patch staged.fractional
     cp ../../../linux/font_fallback.patch staged.fonts
     cp ../../../linux/text_fragment.patch staged.fragment

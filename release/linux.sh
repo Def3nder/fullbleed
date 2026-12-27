@@ -20,6 +20,7 @@ install -Dm755 .build/linux/fullbleed "$root/bin/fullbleed"
 install -Dm644 /usr/local/lib/libwgpu_native.so "$root/lib/fullbleed/libwgpu_native.so"
 patchelf --set-rpath '$ORIGIN/../lib/fullbleed' "$root/bin/fullbleed"
 install -Dm644 site/assets/app.png "$root/share/icons/hicolor/64x64/apps/fullbleed.png"
+install -Dm644 linux/fullbleed.png "$root/share/icons/hicolor/256x256/apps/fullbleed.png"
 install -Dm644 -t "$root/share/applications" linux/fullbleed*.desktop
 install -Dm644 linux/README.md "$docs/README.md"
 # Debian's minimal images retain copyright even when other documentation is excluded.
@@ -34,6 +35,7 @@ fi
 printf 'FullBleed %s for Linux (%s)\n\nRun ./install.sh for desktop integration, or ./bin/fullbleed from this directory. Keep bin and lib together.\nSee share/doc/fullbleed/README.md for dependencies and keyboard shortcuts.\n' \
     "$version" "$arch" >"$root/README.txt"
 install -m755 release/install-linux.sh "$root/install.sh"
+install -m644 linux/refresh-icons.sh "$root/refresh-icons.sh"
 tar --owner=0 --group=0 --numeric-owner -czf "$stage/$name.tar.gz" -C "$stage" "$name"
 
 mkdir -p "$stage/deb/DEBIAN"
@@ -62,8 +64,21 @@ tar xzf "$stage/$name.tar.gz" -C "$stage"
   export HOME="$stage/Example User"
   export XDG_DATA_HOME="$HOME/.local/share" XDG_CONFIG_HOME="$HOME/.config"
   mkdir -p "$XDG_CONFIG_HOME"
+  cache="$XDG_DATA_HOME/icons/hicolor/icon-theme.cache"
+  mkdir -p "${cache%/*}"
+  printf 'stale' >"$cache"
   "$root/install.sh"
+  if command -v gtk4-update-icon-cache >/dev/null || command -v gtk-update-icon-cache >/dev/null; then
+    grep -aFq fullbleed "$cache"
+  fi
   "$root/install.sh"
+  for px in 64 256; do
+    icon="icons/hicolor/${px}x${px}/apps/fullbleed.png"
+    cmp "$stage/installed/usr/share/$icon" "$XDG_DATA_HOME/$icon"
+    # Check the PNG header's big-endian width and height.
+    read -r width height < <(od -An -j16 -N8 -tu4 --endian=big "$XDG_DATA_HOME/$icon")
+    [[ $width == "$px" && $height == "$px" ]]
+  done
   test -x "$HOME/.local/bin/fullbleed"
   grep -F "Exec=\"$HOME/.local/opt/fullbleed/bin/fullbleed\" open %F" "$XDG_DATA_HOME/applications/fullbleed.desktop"
   grep -F "Exec=\"$HOME/.local/opt/fullbleed/bin/fullbleed\" %u" "$XDG_DATA_HOME/applications/fullbleed-themes.desktop"

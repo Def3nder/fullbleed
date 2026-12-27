@@ -60,13 +60,11 @@ priv fn source(mut v:ui.View<Action>,s:Linux,t:Theme,w:f32,h:f32) {
         if e.kind is .Blur && !s.composition.text.is_empty() {return .Send(Action {op:"preedit"})}
         if e.kind is .Text {text:value} {return .Send(Action {op:"insert",text:value.clone()})}
         if e.kind is .Wheel {dx:dx,dy:dy,precise:_} {
-            if !s.settings.prefs.wrap && (dx!=0.0 || e.mods.shift) {
-                let delta=if dx!=0.0 {dx} else {dy}
-                let n=std.num.max(1u64,((if delta<0.0 {0.0-delta} else {delta})/cell).to_u64())
-                return .Send(Action {op:if delta>0.0 {"scrollRight"} else {"scrollLeft"},index:n})
+            if !s.settings.prefs.wrap && (dx.abs()>dy.abs() || e.mods.shift) {
+                let delta=if dx.abs()>dy.abs() {dx} else {dy}
+                return wheel_action(delta,true,s.longest-std.num.min(s.longest,s.cols))
             }
-            if dy==0.0 {return .Pass}
-            return .Send(Action {op:if dy>0.0 {"scrollDown"} else {"scrollUp"},index:std.num.max(1u64,((if dy<0.0 {0.0-dy} else {dy})/22.0).to_u64())})
+            return wheel_action(dy,false,s.rows.len()-std.num.min(count,s.rows.len()))
         }
         if e.kind is .Up {button:_} || e.kind is .Cancel {return .Send(Action {op:"release"})}
         let press=e.kind is .Down {button:.Left,clicks:_}

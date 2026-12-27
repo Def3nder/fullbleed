@@ -125,6 +125,10 @@ priv fn queue(mut s:Linux,move a:Action,move cmds:ui.Cmds<Action>) -> ui.Cmds<Ac
 }
 
 priv fn dispatch(mut s:Linux,a:Action,win:ui.Window) -> bool needs {DesktopInput,ui.WindowHost,std.sys.Fs,std.sys.Env,std.sys.Process,PictureHost,PrintDialog,std.sys.Clock} {
+    if a.op!="agent" && a.op!="scrollUp" && a.op!="scrollDown" && a.op!="scrollRight" && a.op!="scrollLeft" {
+        s.scroll.wheel_rows=0.0
+        s.scroll.wheel_cols=0.0
+    }
     if a.op.starts_with("scroll:") && scroll_action(mut s,a,win) {return true}
     if a.op!="agent" {s.scroll.edge=SelectionEdge {}}
     if composition_action(mut s,a) {return true}
@@ -222,11 +226,13 @@ priv fn dispatch(mut s:Linux,a:Action,win:ui.Window) -> bool needs {DesktopInput
             if s.d.disclosures.contains(0) {metadata_toggle(mut s.d,0)}
             s.d.editing_properties=s.mode=="visual"
         } else {format_selection(mut s.d,a.text)}
-    } else if op=="scrollDown" {s.top+=a.index}
-    else if op=="scrollUp" {s.top-=std.num.min(s.top,a.index)}
-    else if op=="scrollRight" {s.d.source_left+=std.num.min(s.longest,a.index)}
-    else if op=="scrollLeft" {s.d.source_left-=std.num.min(s.d.source_left,a.index)}
-    else if op=="sourceLine" {
+    } else if op=="scrollDown" || op=="scrollUp" {
+        let delta=a.index.to_f32()/16.0
+        s.top=wheel_cells(s.top,a.target,if op=="scrollDown" {delta} else {0.0-delta},22.0,mut s.scroll.wheel_rows)
+    } else if op=="scrollRight" || op=="scrollLeft" {
+        let delta=a.index.to_f32()/16.0
+        s.d.source_left=wheel_cells(s.d.source_left,a.target,if op=="scrollRight" {delta} else {0.0-delta},s.cell,mut s.scroll.wheel_cols)
+    } else if op=="sourceLine" {
         s.d.sel=source_line_selection(s.rows,std.num.min(a.index,s.rows.len()-1))
         s.dragging=false
     }

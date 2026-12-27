@@ -85,6 +85,8 @@ priv fn visual_hit(s:Linux,win:ui.Window,line:VisualLine,x:f32) -> u64 needs {ui
         if x<part.x+part.width {
             return part.start+visual_fit(win,raw[part.start..part.end],x-part.x,part.size,part.face,true)
         }
+        // The trailing inset belongs to the code, before its hidden backtick.
+        if x<part.x+part.width+inline_inset(s.page.runs[part.run]) {return part.end}
     }
     visual_end(s.visual,line)
 }
@@ -133,7 +135,7 @@ priv fn visual_action(mut s:Linux,a:Action,win:ui.Window) -> bool needs {ui.Wind
     let op=a.op
     if s.visual.lines.is_empty() {return false}
     if op=="scrollUp" || op=="scrollDown" {
-        let delta=a.index.to_f32()
+        let delta=a.index.to_f32()/16.0
         s.visual.scroll=if op=="scrollUp" {std.num.max(0.0f32,s.visual.scroll-delta)} else {s.visual.scroll+delta}
         return true
     }

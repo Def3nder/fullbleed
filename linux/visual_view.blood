@@ -172,7 +172,8 @@ priv fn visual_row(mut v:ui.View<Action>,s:Linux,t:Theme,i:u64,y:f32,w:f32,activ
             else if r.italic {t.violet.clone()} else {run_ink(r,t)}
         let x=part.x
         if r.marked || k=="inline" || k=="keycap" {
-            fill(mut v,"mark$j",x,y+3.0,part.width,h-6.0,if r.marked {marked_bg(t)} else {t.hover.clone()},3.0)
+            let pad=inline_inset(r)
+            fill(mut v,"mark$j",x-pad,y+3.0,part.width+2.0*pad,h-6.0,if r.marked {marked_bg(t)} else {t.hover.clone()},3.0)
         }
         if a<b && b>part.start && a<part.end {
             let from=visual_px(mut v,s,part,a)
@@ -236,7 +237,7 @@ priv fn visual_editor(mut v:ui.View<Action>,s:Linux,t:Theme,w:f32,h:f32) {
         if e.kind is .Blur && !s.composition.text.is_empty() {return .Send(Action {op:"preedit"})}
         if e.kind is .Text {text:value} {return .Send(Action {op:"insert",text:value.clone()})}
         if e.kind is .Wheel {dx:_,dy:dy,precise:_} {
-            return .Send(Action {op:if dy>0.0 {"scrollDown"} else {"scrollUp"},index:std.num.max(1u64,(if dy<0.0 {0.0-dy} else {dy}).to_u64())})
+            return wheel_action(dy,false,0)
         }
         if e.kind is .Up {button:_} || e.kind is .Cancel {return .Send(Action {op:"release"})}
         let press=e.kind is .Down {button:.Left,clicks:_}

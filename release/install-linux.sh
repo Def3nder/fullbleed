@@ -14,7 +14,10 @@ fi
 install -Dm755 bin/fullbleed "$exe"
 install -Dm644 lib/fullbleed/libwgpu_native.so "$dest/lib/fullbleed/libwgpu_native.so"
 install -Dm644 -t "$dest/share/doc/fullbleed" share/doc/fullbleed/*
-install -Dm644 share/icons/hicolor/64x64/apps/fullbleed.png "$data/icons/hicolor/64x64/apps/fullbleed.png"
+for icon in share/icons/hicolor/*/apps/fullbleed.png; do
+    install -Dm644 "$icon" "$data/${icon#share/}"
+done
+sh ./refresh-icons.sh "$data/icons/hicolor"
 mkdir -p "$prefix/bin" "$data/applications"
 if [[ ! -e $link && ! -L $link ]]; then
     ln -s "$exe" "$link"
