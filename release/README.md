@@ -16,7 +16,7 @@ NOTARY_TIMEOUT := 30m
 
 ## Prepare a beta
 
-Keep the short version numeric in `Info.plist` and increment the build once for both Macs. Set `FullBleedPrerelease` to the next beta (e.g. `beta.3`), update the Finder display name and info string, and use the full version (e.g. `0.5.0-beta.3`) in `blood/package.blood`, `blood/mcp.blood` and the notes filename. For stable builds remove all three beta-specific plist entries and the version suffix, then increment the build.
+Keep the short version numeric in `Info.plist` and increment the build once for both Macs. Set `FullBleedPrerelease` to the next beta (e.g. `beta.4`), update the Finder display name and info string, and use the full version (e.g. `0.5.0-beta.4`) in `blood/package.blood`, `blood/mcp.blood` and the notes filename. For stable builds remove all three beta-specific plist entries and the version suffix, then increment the build.
 
 Run the Mac tests and signing steps below. With a beta suffix, staging skips website changes and stable aliases. The website continues to use the version printed on the stable homepage.
 
