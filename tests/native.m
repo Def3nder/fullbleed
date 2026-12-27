@@ -969,10 +969,23 @@ static void smoke(int step){
         case 359:
             CHECK([s isEqual:@"```md\n* literal\n\n```"],"no continuation inside code");
             fprintf(stderr,"TEST PASS\n");return;
-        case 91:
+        case 91:{
             CHECK(visual() && pageScroll.frame.size.width==840,"flip to Visual editor");
+            [window makeFirstResponder:pageText];
+            CHECK(window.firstResponder==pageText,"Visual editor focused");
+            NSPoint bar=[pageText convertPoint:NSMakePoint(NSMidX(pageText.visibleRect),NSMinY(pageText.visibleRect)-10) toView:nil];
+            NSEvent *outside=[NSEvent mouseEventWithType:NSEventTypeMouseMoved location:bar modifierFlags:0 timestamp:0 windowNumber:window.windowNumber context:nil eventNumber:1 clickCount:0 pressure:0];
+            NSCursor *before=NSCursor.currentCursor;
+            [NSCursor.arrowCursor set];
+            [pageText mouseMoved:outside];
+            CHECK(NSCursor.currentCursor==NSCursor.arrowCursor,"focused editor leaves toolbar arrow alone");
+            [NSCursor.pointingHandCursor set];
+            [pageText cursorUpdate:outside];
+            CHECK(NSCursor.currentCursor==NSCursor.pointingHandCursor,"focused editor leaves control cursor alone");
+            [before set];
             SHOT("toolbar-visual");
             break;
+        }
         case 92:
             [pageScroll.contentView scrollToPoint:NSMakePoint(0,pageText.textContainerInset.height)];
             ACT(@"write");break;

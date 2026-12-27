@@ -128,13 +128,19 @@ extern bool fullbleed_rich_paste(id,NSPasteboard *,const Key *,size_t,const Key 
     [super updateTrackingAreas];
     if(!self.source)fullbleed_track_view(self,false);
 }
+- (BOOL)containsPointer:(NSEvent *)event{
+    return event.window==self.window && NSPointInRect([self convertPoint:event.locationInWindow fromView:nil],self.visibleRect);
+}
 - (void)cursorUpdate:(NSEvent *)event{
+    if(![self containsPointer:event])return;
     if(self.source)[super cursorUpdate:event];
     else fullbleed_pointer(self,event,true,false);
 }
 - (void)mouseMoved:(NSEvent *)event{
+    // First responders also receive moves over the surrounding window chrome.
+    if(![self containsPointer:event])return;
     [super mouseMoved:event];
-    if(!self.source)[self cursorUpdate:event];
+    if(!self.source)fullbleed_pointer(self,event,true,false);
 }
 - (void)mouseDown:(NSEvent *)event {
     dismissQuick();
