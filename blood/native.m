@@ -187,4 +187,3 @@ void fullbleed_begin_tab(NSNumber *tab,NSString *path,NSUndoManager *manager){
 }
 void fullbleed_clear_generation(void){generation=nil;}
 void fullbleed_document_path(NSString *path){pathForImages=path;}
-NSDictionary *fullbleed_html_attributes(void){return @{NSDocumentTypeDocumentAttribute:NSHTMLTextDocumentType};}

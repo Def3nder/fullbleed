@@ -184,3 +184,15 @@ test "an unavailable fixed appearance survives startup until reload or an explic
     choose_theme(mut s,"System",true)
     assert s.appearance=="System" && s.theme==1
 }
+
+test "HTML exports use paper and ink together without a live editor or attachments" {
+    provide {Foundation,EditorHost,Pictures,Pasteboard,Bitmap,EditorKit,std.sys.SystemFs} {
+        let doc=Document {name:"A & B.md",source:"# Title\n\n==marked== [link](https://example.com)\n\n```js\nconst text = \"🩸\";\nif (a < b) {}\n```\n"}
+        let html=mac_html(doc,theme_fixture("Light",false))
+        assert html.contains("color-scheme:only light;background:#ffffff;color:#000000")
+        assert html.contains("<title>A &amp; B.md</title>") && html.contains("<mark>marked</mark>")
+        assert html.contains("<a href=\"https://example.com\">link</a>")
+        assert html.contains("<pre><code><span") && html.contains("🩸") && html.contains("&lt;")
+        assert !html.contains("file:") && !html.contains("Attachment.tiff")
+    }
+}

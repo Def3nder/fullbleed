@@ -7,16 +7,6 @@ priv fn run_ink(r:Run,t:Theme) -> str {
     tone_color(r.tone,t)
 }
 
-priv fn tone_color(tone:str,t:Theme) -> str {
-    if tone=="muted" {return t.muted.clone()}
-    if tone=="green" {return t.green.clone()}
-    if tone=="blue" {return t.blue.clone()}
-    if tone=="gold" {return t.gold.clone()}
-    if tone=="violet" {return t.violet.clone()}
-    if tone=="accent" {return t.accent.clone()}
-    t.ink.clone()
-}
-
 // Wrap a run at the last space that fits, falling back to a grapheme
 // boundary for long URLs and unbroken code.
 priv fn fragment(mut v:ui.View<Action>,text:str,font:ui.Font,room:f32,empty:bool) -> u64 {

@@ -47,6 +47,15 @@ static dispatch_queue_t gifQueue(void) {
     return queue;
 }
 
+// A one-shot export cannot wait for a later animation redraw.
+static bool snapshotting;
+CGImageRef fullbleed_snapshot_image(NSImage *image) {
+    snapshotting=true;
+    CGImageRef result=[image CGImageForProposedRect:NULL context:nil hints:nil];
+    snapshotting=false;
+    return result;
+}
+
 NSImage *fullbleed_gif(id source, bool local, Key width, Key height) {
     __block id reader=nil;
     __block NSImage *frame=nil;
@@ -57,7 +66,7 @@ NSImage *fullbleed_gif(id source, bool local, Key width, Key height) {
     NSImage *image=[NSImage imageWithSize:NSMakeSize(width,height) flipped:NO drawingHandler:^BOOL(NSRect rect){
         if(!NSThread.isMainThread)return NO;
         // Print and PDF draws only get one pass, so provide a still immediately.
-        if(NSPrintOperation.currentOperation){
+        if(snapshotting || NSPrintOperation.currentOperation){
             NSData *bytes=local?fullbleed_gif_bytes(source):source;
             NSImage *still=bytes?[[NSImage alloc] initWithData:bytes]:nil;
             [still drawInRect:rect];

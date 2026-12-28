@@ -137,7 +137,7 @@ site-deploy:
 # Linux uses the shared Markdown engine and pkg/ui with its own window host.
 LINUX_SHARED := agent_cli agent_common agent_transport mcp widgets start sidebar location_model tab_strip image_policy clipboard paste_html settingsnav settings_widgets grammar highlight language_catalog \
 	commands quickview find_widgets colorpicker contrast theme_builder appearance_shared pane_layout table_format \
-	markdown_model markdown html blocks properties emoji diagrams \
+	markdown_model markdown html export_markup blocks properties emoji diagrams \
 	architecture architecture_blocks architecture_layout charts math math_grid \
 	plan_gantt plan_git planning relations svg
 

@@ -218,6 +218,12 @@ priv fn photo(target:Cocoa,key:Cocoa,alt:Cocoa,attrs:Cocoa) -> Cocoa needs {Type
     result.image
 }
 
+priv fn local_picture(cache:Cocoa,key:Cocoa,url:Cocoa,scheme:u64,document:str) -> Cocoa needs {Pictures,Foundation,std.sys.Fs} {
+    let path=if scheme==2 {cocoa_text(Pictures.path(url) ?? Cocoa {})}
+        else if scheme==1 {cocoa_text(Pictures.unescape(key) ?? key)} else {""}
+    disk_picture(cache,image_path(path,document))
+}
+
 priv fn document_picture(key:Cocoa,title:Cocoa,clicked:bool) -> DocumentPicture needs {Pictures,Foundation,std.sys.Fs} {
     let host=Pictures.views()
     let ctx=picture_cache(artwork())
@@ -238,9 +244,7 @@ priv fn document_picture(key:Cocoa,title:Cocoa,clicked:bool) -> DocumentPicture 
         return DocumentPicture {label:plan.label.clone(),remote:true}
     }
     if clicked {return DocumentPicture {}}
-    let path=if scheme==2 {cocoa_text(Pictures.path(url) ?? Cocoa {})}
-        else if scheme==1 {cocoa_text(Pictures.unescape(key) ?? key)} else {""}
-    let image=disk_picture(ctx.cache,image_path(path,cocoa_text(host.path)))
+    let image=local_picture(ctx.cache,key,url,scheme,cocoa_text(host.path))
     if no_object(image) {return DocumentPicture {label:"$alt · Image unavailable"}}
     DocumentPicture {image}
 }

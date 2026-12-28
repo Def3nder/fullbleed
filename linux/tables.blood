@@ -1,18 +1,5 @@
 namespace fullbleed
 
-// Keep the Markdown parser's cell ranges, banding and alignment in both
-// displays. The last run in each cell owns its hidden source delimiter.
-priv fn table_row_index(cells:Vec<TableCell>,marker:u64) -> Option<u64> {
-    let lo=0u64
-    let hi=cells.len()
-    while lo<hi {
-        let mid=(lo+hi)/2
-        if cells[mid].first<=marker {lo=mid+1} else {hi=mid}
-    }
-    if lo<cells.len() && cells[lo].first==marker+1 && lo+cells[lo].columns<=cells.len() {return .Some(lo)}
-    .None
-}
-
 priv fn table_background(t:Theme,cell:TableCell) -> str {
     if cell.tone=="hover" {t.hover.clone()} else if cell.tone=="code" {t.code.clone()} else {t.paper.clone()}
 }

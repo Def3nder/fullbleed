@@ -26,10 +26,8 @@ priv extern service EditorHost {
     @objc("setObject:forKey:cost:") fn cache(cache:Cocoa,value:Cocoa,key:Cocoa,cost:u64)
     fn length(bytes:u64) -> u64 = "strlen"
     fn keep_panel(panel:Cocoa) = "fullbleed_keep_panel"
-    fn html_attributes() -> Cocoa = "fullbleed_html_attributes"
-    @objc("attributedString") fn attributed(view:Cocoa) -> Cocoa
-    @objc("dataFromRange:documentAttributes:error:")
-    fn html(text:Cocoa,move range:CocoaRange,attrs:Cocoa,@ptr mut error:[u64]) -> Option<Cocoa>
+    @objc("base64EncodedStringWithOptions:") fn base64(data:Cocoa,options:u64) -> Cocoa
+    fn snapshot_image(image:Cocoa) -> u64 = "fullbleed_snapshot_image"
     @objc("writeToURL:options:error:") fn write(data:Cocoa,url:Cocoa,options:u64,@ptr mut error:[u64]) -> bool
     @objc("localizedDescription") fn reason(error:Cocoa) -> Cocoa
     @objc_class("EditorDelegate") fn delegates() -> Cocoa
@@ -163,22 +161,49 @@ pub fn editor_jump(line:u64) {
     }
 }
 
-@export("fullbleed_export_page")
-pub fn export_page(name:[u8]) {
-    provide {Foundation,EditorHost} {
-        let panel=Foundation.save(Foundation.save_class())
-        Foundation.name(panel,ns_bytes(name))
-        if Foundation.modal(panel)==1 && Foundation.location(panel) is .Some(url) {
-            let text=EditorHost.attributed(EditorHost.views().preview)
-            let entire=CocoaRange {length:EditorHost.units(text)}
-            let error:Vec<u64> =[0]
-            if EditorHost.html(text,entire,EditorHost.html_attributes(),mut error.slice_mut(0,1)) is .Some(data) {
-                let atomic=1u64
-                if EditorHost.write(data,url,atomic,mut error.slice_mut(0,1)) {return}
-            }
-            let reason=if error[0]==0 {"Export failed"} else {cocoa_text(EditorHost.reason(Cocoa {raw:error[0]}))}
-            report_error(reason)
+// Export the draft, even if Preview is hidden or Visual is editing a block.
+// Only use cached remote images. Export must never initiate a download.
+priv fn mac_html(doc:Document,t:Theme) -> str needs {Foundation,EditorHost,Pictures,Pasteboard,Bitmap,EditorKit,std.sys.Fs} {
+    let p=presented_page(doc.source,doc.generation,false,doc.disclosures)
+    let assets=Map.new<u64,str>()
+    let room=html_image_budget
+    for i in 0..p.runs.len() {
+        let r=p.runs[i]
+        if r.folded || generated_figure(r) {continue}
+        if r.kind=="image" && room>0 {
+            let key=ns(r.arg)
+            let url=Pictures.parse(Pictures.url_class(),key) ?? continue
+            let cache=picture_cache(artwork()).cache
+            let scheme=picture_protocol(url)
+            let image=if scheme==3 {Pictures.lookup(cache,key) ?? continue}
+                else {local_picture(cache,key,url,scheme,doc.path)}
+            if no_object(image) {continue}
+            let png=png_data(EditorHost.snapshot_image(image)) ?? continue
+            if Pictures.length(png)>room {continue}
+            let data=cocoa_text(EditorHost.base64(png,0))
+            let tag="<img alt=\"${xml_label(r.text)}\" src=\"data:image/png;base64,$data\">"
+            room-=std.num.min(room,tag.len())
+            assets.insert(i,move tag)
+        } else if (r.kind=="code" || r.kind=="diagram") && !r.arg.starts_with(":") && r.text.len()<=250000 {
+            let tokens=syntax_runs(ns(r.arg),ns(r.text))
+            if no_object(tokens) {continue}
+            let data=std.json.decode<std.json.Value>(cocoa_text(tokens)) ?? continue
+            assets.insert(i,code_markup(r.text,syntax_ranges(r.text,data),t))
         }
+    }
+    html_page(p,doc.name,t,assets)
+}
+
+priv fn export_page(doc:Document,t:Theme) needs {Foundation,EditorHost,Pictures,Pasteboard,Bitmap,EditorKit,std.sys.Fs} {
+    let panel=Foundation.save(Foundation.save_class())
+    Foundation.name(panel,ns(html_name(doc.path)))
+    if Foundation.modal(panel)==1 && Foundation.location(panel) is .Some(url) {
+        let html=mac_html(doc,t)
+        let data=Foundation.data(Foundation.data_class(),html,html.len())
+        let error:Vec<u64> =[0]
+        if EditorHost.write(data,url,1,mut error.slice_mut(0,1)) {return}
+        let reason=if error[0]==0 {"Export failed"} else {cocoa_text(EditorHost.reason(Cocoa {raw:error[0]}))}
+        report_error(reason)
     }
 }
 
@@ -215,13 +240,13 @@ priv fn syntax_runs(lang:Cocoa,text:Cocoa) -> Cocoa needs {EditorHost,Foundation
     let key=temporary(EditorHost.arrays())
     Foundation.append(key,lang)
     Foundation.append(key,text)
-    if Foundation.get(cache,key) is .Some(runs) {return runs}
+    if !no_object(cache) && Foundation.get(cache,key) is .Some(runs) {return runs}
     let raw=EditorHost.syntax(cocoa_text(lang),cocoa_text(text))
     if raw==0 {return Cocoa {}}
     // The grammar engine transfers malloc-owned UTF-8 to NSString.
     let obj=Foundation.alloc(EditorHost.strings())
     let value=Foundation.pool(EditorHost.string(obj,raw,EditorHost.length(raw),4,true) ?? return Cocoa {})
-    EditorHost.cache(cache,value,key,(EditorHost.units(text)+EditorHost.units(value))*2)
+    if !no_object(cache) {EditorHost.cache(cache,value,key,(EditorHost.units(text)+EditorHost.units(value))*2)}
     value
 }
 

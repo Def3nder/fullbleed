@@ -21,7 +21,6 @@ priv extern service Mac {
     fn load_editor(tab:u64,body:[u8],path:[u8],move selection:CocoaRange) = "fullbleed_load_editor"
     fn editor_forget(tab:u64) = "fullbleed_editor_forget"
     fn editor_jump(line:u64) = "fullbleed_editor_jump"
-    fn export_page(name:[u8]) = "fullbleed_export_page"
     fn editor_format(op:[u8]) = "fullbleed_editor_format"
     fn picker_close() = "fullbleed_picker_close"
     fn picker_choose(pos:u64) = "fullbleed_picker_choose"
@@ -227,7 +226,8 @@ priv fn file_action(mut s:State,op:str,path:str) needs {
     display(mut s)
 }
 
-priv fn action(mut s:State,op:str,index:u64,path:str) needs {Mac,Foundation,SearchControls,PickerHost,TextControls} {
+priv fn action(mut s:State,op:str,index:u64,path:str) needs {Mac,Foundation,SearchControls,PickerHost,TextControls,
+        EditorHost,Pictures,Pasteboard,Bitmap,EditorKit,std.sys.Fs} {
     if (op=="open" || op=="openTab") && !path.is_empty() && (!s.ready || s.waiting) {
         s.pending.push(path.clone())
         return
@@ -312,7 +312,7 @@ priv fn action(mut s:State,op:str,index:u64,path:str) needs {Mac,Foundation,Sear
 
 priv fn handle(mut s:State,move e:Event) needs {
         Mac, Foundation, EditorKit, SearchControls, PickerHost, TextControls, std.sys.Fs, std.sys.Random,
-        Typesetter, Canvas, LineIndex, Editor, LanguageAssets, Gallery, EditorHost, Pictures
+        Typesetter, Canvas, LineIndex, Editor, LanguageAssets, Gallery, EditorHost, Pictures, Pasteboard, Bitmap
 } {
     if e.op=="popover" {s.popup=move e.popup;return}
     if e.op=="pickerOpen" {s.languages.open=true;s.languages.raise=true;return}
@@ -478,7 +478,7 @@ priv fn present_frame(mut win:ui.Window,mut scene:ui.Scene<Action>,kind:ui.engin
 }
 
 priv fn run() -> u8 needs {
-        Mac, Foundation, Lifecycle, Anchors, Controls, LineIndex, Editor, Bitmap, LanguageAssets, Typesetter, Canvas,
+        Mac, Foundation, Lifecycle, Anchors, Controls, LineIndex, Editor, Bitmap, Pasteboard, LanguageAssets, Typesetter, Canvas,
         Gallery, EditorHost, Pictures, EditorKit, PointerControls, DefaultEditor, Finder, SearchControls, PickerHost,
         TextControls, ShortcutHost, ui.WindowHost, std.os.Libc, std.sys.Clock, std.sys.Fs, std.sys.Random
 } {
@@ -617,7 +617,7 @@ pub fn main() -> u8 {
         if is_cli() {return cli(std.os.args())}
     }
     provide {
-        Mac, Foundation, Lifecycle, Anchors, Controls, LineIndex, Editor, Bitmap, LanguageAssets, Typesetter, Canvas,
+        Mac, Foundation, Lifecycle, Anchors, Controls, LineIndex, Editor, Bitmap, Pasteboard, LanguageAssets, Typesetter, Canvas,
         Gallery, EditorHost, Pictures, EditorKit, PointerControls, DefaultEditor, Finder, SearchControls, PickerHost,
         TextControls, ShortcutHost, ui.WindowHost, std.sys.SystemFs, std.sys.Random.Live, std.os.Libc,
         std.sys.Clock.Live

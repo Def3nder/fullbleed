@@ -33,7 +33,7 @@ priv fn settings_event(mut s:State,move e:Event) {
 priv fn settings_action(mut s:State,a:Action,mut scene:ui.Scene<Action>) needs {std.os.Libc,Lifecycle,
         Mac, Foundation, EditorKit, DefaultEditor, Finder, SearchControls, PickerHost, TextControls,
         std.sys.Fs, std.sys.Random, std.sys.Clock, Typesetter, Canvas, LineIndex, Editor, LanguageAssets,
-        Gallery, EditorHost, Pictures
+        Gallery, EditorHost, Pictures, Bitmap, Pasteboard
 } {
     s.menu=Action {op:""}
     if !a.options.is_empty() {
