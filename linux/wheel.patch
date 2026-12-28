@@ -3,14 +3,15 @@
 @@ -202,6 +202,7 @@
      bool                  acked_full; // the last acked configure was fullscreen
      double                ptr_x, ptr_y;
-     bool                  axis_fine;
+-    bool                  axis_fine;
++    uint32_t              axis_source;
 +    double                axis_x, axis_y;
 
      // Keyboard: xkbcommon state, and key repeat on Wayland (X11 repeats on its own).
      struct xkb_context   *xkb_ctx;
 --- a/pkg/ui/linux/wayland_linux.c
 +++ b/pkg/ui/linux/wayland_linux.c
-@@ -813,15 +813,27 @@
+@@ -813,16 +813,29 @@
          push_point(s, pressed ? EV_DOWN : EV_UP, xkb_mods(s->xkb_st) | (btn << UI_BUTTON_SHIFT), s->ptr_x, s->ptr_y);
      }
  }
@@ -21,13 +22,14 @@
 +    (void)p;
 +    LinuxShell *s = d;
 +    if (s->axis_x || s->axis_y) {
-+        double scale = s->axis_fine ? -1.0 : -2.4;
-+        uint32_t mods = xkb_mods(s->xkb_st) | (s->axis_fine ? UI_WHEEL_PRECISE : 0u);
++        bool finger = s->axis_source == WL_POINTER_AXIS_SOURCE_FINGER;
++        double scale = (finger || s->axis_source == WL_POINTER_AXIS_SOURCE_CONTINUOUS) ? -1.0 : -2.4;
++        uint32_t mods = xkb_mods(s->xkb_st) | (finger ? UI_WHEEL_PRECISE : 0u);
 +        ui_linux_push(s, (HostEvent){ .kind = EV_SCROLL, .mods = mods,
 +            .a = clamp_fp16(s->axis_x * scale), .b = clamp_fp16(s->axis_y * scale), .t_ns = mono_ns() });
 +        s->axis_x = s->axis_y = 0;
 +    }
-+    s->axis_fine = false;
++    s->axis_source = WL_POINTER_AXIS_SOURCE_WHEEL;
 +}
  static void ptr_axis(void *d, struct wl_pointer *p, uint32_t t, uint32_t axis, wl_fixed_t v) {
 -    (void)p; (void)t;
@@ -45,7 +47,9 @@
 +}
  static void ptr_source(void *d, struct wl_pointer *p, uint32_t source) {
      (void)p;
-     ((LinuxShell *)d)->axis_fine = source == WL_POINTER_AXIS_SOURCE_FINGER || source == WL_POINTER_AXIS_SOURCE_CONTINUOUS;
+-    ((LinuxShell *)d)->axis_fine = source == WL_POINTER_AXIS_SOURCE_FINGER || source == WL_POINTER_AXIS_SOURCE_CONTINUOUS;
++    ((LinuxShell *)d)->axis_source = source;
+ }
 --- a/pkg/ui/linux/x11_linux.c
 +++ b/pkg/ui/linux/x11_linux.c
 @@ -1508,7 +1508,7 @@

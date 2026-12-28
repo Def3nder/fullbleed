@@ -127,11 +127,7 @@ priv fn poll_editor(mut s:Linux,mut win:ui.Window,wait:u64,mut events:[ui.engine
     while i<n {
         let ev=events[i]
         i+=1
-        if ev.kind==ui.engine.EV_SCROLL && s.settings.prefs.scroll_speed!=100 {
-            // Scale once, before dispatch to Source, Visual or a native scroll area.
-            ev.a=wheel_units(ev.a,s.settings.prefs.scroll_speed)
-            ev.b=wheel_units(ev.b,s.settings.prefs.scroll_speed)
-        }
+        if ev.kind==ui.engine.EV_SCROLL {scale_scroll(mut ev,s.settings.prefs)}
         if ev.kind==0x4642 || ev.kind==0x4643 || ev.kind==0x4644 {
             let value=""
             let paired=ev.kind==0x4644 && i<n && paired_commit(s.context,ev,events[i])

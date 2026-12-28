@@ -25,10 +25,10 @@ priv fn linux_settings_rows(page:str,settings:LinuxSettings,narrow:bool,detached
         ]
     }
     if page=="Editor" {
-        return [
+        let rows:Vec<SettingRow> =[
             SettingRow {kind:"section",title:"Writing"},
             SettingRow {kind:"zoom",title:"Zoom",value:p.scale},
-            SettingRow {kind:"ratio",key:"scroll_speed",title:"Scroll speed",label:"Reset",minimum:25,maximum:300,reset:100,value:p.scroll_speed},
+            SettingRow {kind:"ratio",key:"scroll_speed",title:if settings.wayland {"Mouse wheel"} else {"Scroll speed"},label:"Reset",minimum:25,maximum:300,reset:100,value:p.scroll_speed},
             setting_switch("slash",if narrow {"Enable / commands"} else {"Enable / commands in Source and Visual"},p.slash),
             setting_switch("numbers","Show line numbers in Source",p.numbers),
             setting_switch("wrap","Wrap long lines in Source",p.wrap),
@@ -39,6 +39,10 @@ priv fn linux_settings_rows(page:str,settings:LinuxSettings,narrow:bool,detached
             setting_switch("align_tables",if narrow {"Automatically align tables"} else {"Automatically align Markdown tables"},p.align_tables),
             SettingRow {kind:"note",title:"Align the Markdown when you leave a table you edited. To align just one table, choose Format Table in the formatting toolbar."}
         ]
+        if settings.wayland {
+            rows.insert(3,SettingRow {kind:"ratio",key:"trackpad_speed",title:"Trackpad speed",label:"Reset",minimum:5,maximum:300,reset:100,value:p.trackpad_speed}) ?? ()
+        }
+        return move rows
     }
     if page=="Panes" {
         return [
@@ -223,7 +227,8 @@ priv fn draw_preferences(s:Linux,mut v:ui.View<Action>) {
             }
         }
         settings_sidebar(mut v,s.settings.nav,t,side,h)
-        label(mut v,"app","FullBleed",18.0,0.0,side-36.0,54.0,15.0,t.ink,ui.FACE_BOLD)
+        label(mut v,"app","FullBleed",18.0,7.0,side-36.0,21.0,15.0,t.ink,ui.FACE_BOLD)
+        label(mut v,"version","Version ${fullbleed_version()}",18.0,28.0,side-28.0,18.0,12.0,t.muted,ui.FACE_REGULAR)
         for i in 0..2 {
             let enabled=if i==0 {s.settings.nav.back} else {s.settings.nav.forward}
             let op=if i==0 {"back"} else {"forward"}

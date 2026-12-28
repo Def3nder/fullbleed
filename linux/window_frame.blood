@@ -26,7 +26,11 @@ priv fn frame_bar(mut v:ui.View<Action>,t:Theme,frame:WindowFrame,title:str,clos
                 v.stack("button",ui.Box {h:.Fill,style:st}) {mut v =>
                     v.on_click(Action {op:if i==2 {close.clone()} else {"windowFrame"},target,index:i+1})
                     let symbol=if i==0 {"minus"} else if i==2 {"xmark"} else if frame.state==2 {"restore"} else {"maximize"}
-                    icon(mut v,"symbol",symbol,7.0,7.0,14.0,t.ink)
+                    // The tab close glyph uses an 11 pt canvas. Paths are in
+                    // points, so center its actual bounds in the 28 pt button.
+                    let size=if i==2 {11.0f32} else {15.0f32}
+                    let inset=(28.0-size)*0.5
+                    icon(mut v,"symbol",symbol,inset,inset,size,t.ink)
                 }
             }
         }

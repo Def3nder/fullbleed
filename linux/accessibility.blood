@@ -34,7 +34,7 @@ priv fn access_switch(mut list:AccessActions,row:SettingRow) {
 
 priv fn access_settings(s:Linux,mut list:AccessActions) -> str {
     let page=s.settings.nav.page
-    let summary="$page settings\n"
+    let summary="$page settings\nFullBleed ${fullbleed_version()}\n"
     for c in settings_categories() {
         access_control(mut list,"T",c.title==page,c.title,"Show ${c.title}",Action {op:"select",text:c.title.clone()})
     }
@@ -73,9 +73,10 @@ priv fn access_settings(s:Linux,mut list:AccessActions) -> str {
                 if row.value<150 {access_button(mut list,"Zoom in",Action {op:"zoomIn"})}
                 if row.value!=100 {access_button(mut list,"Reset zoom",Action {op:"zoomReset"})}
             } else {
-                if row.value>row.minimum {access_button(mut list,"Decrease ${row.title}",Action {op:"setting",text:"ratio",index:row.value-1})}
-                if row.value<row.maximum {access_button(mut list,"Increase ${row.title}",Action {op:"setting",text:"ratio",index:row.value+1})}
-                access_button(mut list,"Balance panes",Action {op:"setting",text:"ratio",index:row.reset})
+                if row.value>row.minimum {access_button(mut list,"Decrease ${row.title}",Action {op:"setting",text:row.key.clone(),index:row.value-1})}
+                if row.value<row.maximum {access_button(mut list,"Increase ${row.title}",Action {op:"setting",text:row.key.clone(),index:row.value+1})}
+                let reset=if row.key=="ratio" {"Balance panes"} else {"Reset ${row.title}"}
+                access_button(mut list,reset,Action {op:"setting",text:row.key.clone(),index:row.reset})
             }
         } else if row.kind=="bind" {
             summary.push(" ${row.label}")
@@ -189,4 +190,15 @@ test "Assistive settings report permissions and preserve one command per theme" 
     let _=access_settings(s,mut appearance)
     assert appearance.names.contains("Theme: Sky B0Injected command")
     assert appearance.names.split("\n").len()==appearance.items.len()
+    s.settings.nav.page="Editor"
+    s.settings.wayland=true
+    let editor=AccessActions {}
+    assert access_settings(s,mut editor).contains(fullbleed_version())
+    for key in ["scroll_speed","trackpad_speed"] {
+        let values:Vec<u64> =[]
+        for a in editor.items {
+            if a.op=="setting" && a.text==key {values.push(a.index)}
+        }
+        assert values.len()==3 && values[0]==99 && values[1]==101 && values[2]==100
+    }
 }

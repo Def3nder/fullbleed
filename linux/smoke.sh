@@ -13,6 +13,13 @@ trap cleanup EXIT
 export XDG_RUNTIME_DIR="$tmp"
 export XDG_CONFIG_HOME="$tmp/config"
 unset WAYLAND_DISPLAY DISPLAY FULLBLEED_SOCKET
+# Version queries must work on a headless host with local agents disabled.
+version=$(sed -n 's/^    version: "\([^"]*\)"$/\1/p' blood/package.blood)
+test -n "$version"
+for flag in -v --version; do
+    test "$(timeout 5 .build/linux/fullbleed "$flag")" = "FullBleed $version"
+done
+test ! -e "$XDG_CONFIG_HOME/fullbleed/settings.json"
 Xvfb -displayfd 3 -screen 0 1320x880x24 -nolisten tcp 3>"$tmp/display" &
 server=$!
 timeout 15 sh -c 'until [ -s "$1" ]; do sleep .1; done' sh "$tmp/display"

@@ -9,9 +9,19 @@ priv struct EditorScroll {
     edge:SelectionEdge=SelectionEdge {}
 }
 
-priv fn wheel_units(value:i32,percent:u64) -> i32 {
-    let scaled=value.to_i64()*percent.to_i64()
-    std.num.clamp((scaled+if scaled<0 {-50} else {50})/100,std.i32.MIN.to_i64(),std.i32.MAX.to_i64()).to_i32()
+// The same Wayland swipe moved 20 lines here and ~150 in VS Code.
+// Apply that 7.5x conversion to finger distance independently
+// of wheel detents. Scale before rounding, preserving the compositor's sign.
+priv fn wheel_units(value:i32,percent:u64,finger:bool) -> i32 {
+    let scaled=value.to_i64()*percent.to_i64()*if finger {15i64} else {2i64}
+    std.num.clamp((scaled+if scaled<0 {-100} else {100})/200,std.i32.MIN.to_i64(),std.i32.MAX.to_i64()).to_i32()
+}
+
+priv fn scale_scroll(mut ev:ui.engine.HostEvent,p:LinuxPreferences) {
+    let finger=ui.engine.wheel_precise(ev.mods)
+    let speed=if finger {p.trackpad_speed} else {p.scroll_speed}
+    ev.a=wheel_units(ev.a,speed,finger)
+    ev.b=wheel_units(ev.b,speed,finger)
 }
 
 // Host events carry sixteenths of a point. Keep them through the action queue,
@@ -44,9 +54,32 @@ test "Linux wheel travel depends on distance, including subpixel input and rever
     assert wheel_cells(3,100,-26.0,22.0,mut rest)==2 && rest==0.0
     assert wheel_cells(0,100,-8.0,22.0,mut rest)==0 && rest==0.0
     assert wheel_cells(0,100,16.0,8.0,mut rest)==2
-    assert wheel_units(384,50)==192 && wheel_units(-384,150)==-576
-    assert wheel_units(384,100)==384 && wheel_units(0,300)==0
+    assert wheel_units(384,50,false)==192 && wheel_units(-384,150,false)==-576
+    assert wheel_units(384,100,false)==384 && wheel_units(0,300,false)==0
     assert wheel_action(0.0,false,100) is .Pass
+}
+
+test "Wayland trackpad travel is independent of wheel tuning and frame count" {
+    let prefs=LinuxPreferences {scroll_speed:300}
+    for steps in [1u64,20,110,440] {
+        let row=0u64
+        let rest=0.0f32
+        for _ in 0..steps {
+            let ev=ui.engine.HostEvent {kind:ui.engine.EV_SCROLL,mods:ui.engine.WHEEL_PRECISE | 1u32,a:-16,b:(440*16/steps).to_i32(),t_ns:0}
+            scale_scroll(mut ev,prefs)
+            assert ev.a== -120
+            row=wheel_cells(row,500,ev.b.to_f32()/16.0,22.0,mut rest)
+        }
+        assert row==150
+    }
+    prefs.trackpad_speed=50
+    let ev=ui.engine.HostEvent {kind:ui.engine.EV_SCROLL,mods:ui.engine.WHEEL_PRECISE,a:0,b:16,t_ns:0}
+    scale_scroll(mut ev,prefs)
+    assert ev.b==60
+    ev.mods=0
+    ev.b=384
+    scale_scroll(mut ev,prefs)
+    assert ev.b==1152
 }
 
 priv struct SelectionEdge {

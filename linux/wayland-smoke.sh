@@ -54,6 +54,13 @@ left=i//3%width
 right=row.rfind(bytes.fromhex('1c1b21')*12)//3+12
 expected=width if sys.argv[3].endswith('restore') else 1260
 assert right-left==expected, (sys.argv[3],right-left,expected)
+# Check the painted close glyph, including after a configure.
+cx,cy=right-22,y+19
+ink=[(x,j) for j in range(cy-10,cy+10) for x in range(cx-10,cx+10)
+     if min(pixels[3*(width*j+x):3*(width*j+x)+3])>130]
+assert ink, 'Missing close glyph'
+for coords,center in zip(zip(*ink),(cx,cy)):
+    assert abs((min(coords)+max(coords)+1)/2-center)<=.5, (min(coords),max(coords),center)
 def mouse(x,y,*args):
     subprocess.run(['xdotool','mousemove','--window',sys.argv[1],str(x),str(y),'sleep','0.3',*args],check=True)
 if sys.argv[3]=='maximize':

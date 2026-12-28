@@ -298,6 +298,8 @@ priv fn run_linux(move d:Draft,paths:Vec<str>) -> u8 needs {std.sys.Fs,ui.Window
     let s=Linux {d:move d,palette:move palette,cwd,home}
     if !s.d.path.starts_with("/") {s.d.path=std.path.join(s.cwd,s.d.path)}
     init_settings(mut s)
+    // pkg/ui probes window positioning after any fallback to X11.
+    s.settings.wayland=!win.has_cap(ui.CAP_PANEL_ORIGIN)
     s.settings.windows.saved=load_windows(s.settings.dir)
     let initial=restore_window(mut win,s.settings.windows.saved.document,540,300)
     s.settings.windows.last.document=initial.clone()

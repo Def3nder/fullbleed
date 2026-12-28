@@ -112,8 +112,12 @@ priv fn cli_usage(t:Tool) -> str {
     s
 }
 priv fn cli_commands(args:Vec<str>) -> u8 needs {std.os.Libc,std.sys.Env,std.sys.Stdio} {
+    if !args.is_empty() && (args[0]=="--version" || args[0]=="-v") {
+        if args.len()!=1 {return cli_fail("Usage: fullbleed --version")}
+        return if print_line("FullBleed ${fullbleed_version()}") {0} else {1}
+    }
     if args.is_empty() || args[0]=="--help" || args[0]=="-h" {
-        let _=print_line("FullBleed · Enable CLI and MCP access in Settings → General.\n  open FILE...\n  mcp [--edit]")
+        let _=print_line("FullBleed · Enable CLI and MCP access in Settings → General.\n  -v, --version\n  open FILE...\n  mcp [--edit]")
         for t in tools() {let _=print_line("  ${cli_usage(t)}")}
         return 0
     }
