@@ -194,6 +194,13 @@ priv fn table_text(cols:u64,rows:u64) -> str {
     move s
 }
 
+priv fn star_run(source:str,at:u64,right:bool) -> u64 {
+    let n=0u64
+    if right {while at+n<source.len() && source.byte(at+n)==42 {n+=1}}
+    else {while at>n && source.byte(at-n-1)==42 {n+=1}}
+    n
+}
+
 priv fn markdown_format(source:str,start:u64,length:u64,op:str,language:str,quick:bool,cols:u64,rows:u64) -> Option<Change> {
     let a=byte_at_unit(source,start)
     if a>source.len() {return .None}
@@ -248,7 +255,9 @@ priv fn markdown_format(source:str,start:u64,length:u64,op:str,language:str,quic
         if a>0 && source.byte(a-1)!=10 {left="\n\n$left"}
         right.push(if b<source.len() {"\n\n"} else {"\n"})
     }
-    if !quick && !left.is_empty() && source[0..a].ends_with(left) && source[b..source.len()].starts_with(right) {
+    // One star beside a word is italic, two are bold and three are both.
+    let paired=op!="italic" || (star_run(source,a,false)%2==1 && star_run(source,b,true)%2==1)
+    if !quick && paired && !left.is_empty() && source[0..a].ends_with(left) && source[b..source.len()].starts_with(right) {
         let pos=start-units(left)
         return .Some(Change {start:pos,length:length+units(left)+units(right),text:chosen.clone(),caret:pos,selected:length})
     }
