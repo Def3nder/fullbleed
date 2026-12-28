@@ -1,0 +1,103 @@
+namespace fullbleed
+
+// Tell access.cpp where the visible text is. It serves screen readers and
+// moves the invisible system caret that Magnifier follows.
+priv fn sixteenth(v:f32) -> u64 {(std.num.clamp(v,0.0f32,32768.0f32)*16.0+0.5).to_u64()}
+
+priv fn push_run(mut out:Vec<u64>,start:u64,end:u64,x:f32,y:f32,w:f32,h:f32) {
+    for n in [start,end,sixteenth(x),sixteenth(y),sixteenth(w),sixteenth(h)] {out.push(n)}
+}
+
+// Source rows use one cell per column. Clip whole rows to the visible area.
+priv fn source_runs(s:Linux,area:ui.Rect) -> Vec<u64> {
+    let out:Vec<u64> =[]
+    let text=s.d.doc.text()
+    for i in s.top..std.num.min(s.top+capacity(area.h),s.rows.len()) {
+        let r=source_view_row(s,s.rows[i])
+        let y=area.y+26.0+(i-s.top).to_f32()*22.0
+        push_run(mut out,r.start,r.end,area.x+source_inset(s),y,s.cell*column(text,r,r.end).to_f32(),22.0)
+    }
+    move out
+}
+
+priv fn visual_runs(s:Linux,area:ui.Rect) -> Vec<u64> {
+    let out:Vec<u64> =[]
+    for line in s.visual.lines {
+        let y=line.y-s.visual.scroll
+        if y<0.0 || line.height<=0.0 {continue}
+        if y>=area.h {break}
+        if line.first==line.last {push_run(mut out,line.start,line.end,area.x+line.x,area.y+y,0.0,line.height)}
+        for j in line.first..line.last {
+            let part=s.visual.spans[j]
+            push_run(mut out,part.start,part.end,area.x+part.x,area.y+y,part.width,line.height)
+        }
+    }
+    move out
+}
+
+priv fn row_starts(s:Linux) -> Vec<u64> {
+    let out:Vec<u64> =[0]
+    if s.mode=="visual" {for line in s.visual.lines {out.push(line.start)}}
+    else {for row in s.rows {out.push(row.start)}}
+    move out
+}
+
+priv fn publish_editor(s:Linux,win:ui.Window,scene:ui.Scene<Action>,detached:bool) needs {ui.WindowHost,DesktopShell} {
+    let main=ui.key("desktop").child("main")
+    let reading=s.mode=="read" && !detached
+    let source=if detached {main.child("source")} else {main.child("body").child("panes").child("source")}
+    let id=if reading {main.child("body").child("panes").child("preview${s.tabs.id}").child("preview").child("page")} else {source}
+    let box:Vec<u64> =[0,0,0,0,0,0,0,0]
+    let area=scene.rect_of(id) ?? {DesktopShell.layout(win.core.host_handle(),0,box,[]);return}
+    // The Preview page is as tall as the document. Report the part on screen.
+    if reading {
+        let view=scene.rect_of(main.child("body").child("panes").child("preview${s.tabs.id}").child("preview")) ?? area
+        area=view
+    }
+    box[0]=sixteenth(area.x)
+    box[1]=sixteenth(area.y)
+    box[2]=sixteenth(area.w)
+    box[3]=sixteenth(area.h)
+    let focused=scene.focused()==id && !s.starting && !s.confirm && s.pictures.zoom.is_empty()
+    let runs:Vec<u64> =[]
+    if !reading && !s.starting {
+        let visual=s.mode=="visual"
+        // The painted cursor is exact. A selection hides it, so use its row.
+        let caret=scene.rect_of(id.child(if visual {"caret"} else {"cursor"}).child("bg"))
+        if caret is .Some(r) {
+            box[4]=sixteenth(r.x)
+            box[5]=sixteenth(r.y)
+            box[7]=sixteenth(std.num.clamp(r.h,8.0,64.0))
+        } else if !visual {
+            let i=row_at(s.rows,s.d.sel.caret)
+            if i>=s.top && i<s.top+capacity(area.h) {
+                let r=source_view_row(s,s.rows[i])
+                box[4]=sixteenth(area.x+source_inset(s)+s.cell*column(s.d.doc.text(),r,s.d.sel.caret).to_f32())
+                box[5]=sixteenth(area.y+28.0+(i-s.top).to_f32()*22.0)
+                box[7]=sixteenth(19.0)
+            }
+        }
+        runs=if visual {visual_runs(s,area)} else {source_runs(s,area)}
+        let count=if visual {s.visual.lines.len()} else {s.rows.len()}
+        let stamp=ui.key("${s.tabs.id}-${s.d.doc.rev()}-${s.mode}-${s.row_limit}-${s.visual.width}-$count").bits
+        if DesktopShell.rows(stamp,[])==0 {let _=DesktopShell.rows(stamp,row_starts(s))}
+    }
+    DesktopShell.layout(win.core.host_handle(),if focused {1} else {0},box,runs)
+}
+
+test "screen readers get every visible source row, its wrap and its position" {
+    let t=std.json.decode<Theme>(linux_theme()) ?? {assert false;return}
+    let s=Linux {d:draft("a.md","ab cd\n\nÉ🩸",false),palette:move t,cell:10.0}
+    let longest=0u64
+    s.rows=source_rows(s.d.doc.text(),std.u64.MAX,mut longest)
+    s.cols=80
+    let runs=source_runs(s,ui.Rect {x:100.0,y:50.0,w:500.0,h:300.0})
+    assert runs.len()==18 && runs[0]==0 && runs[1]==5
+    assert runs[2]==(100+48)*16 && runs[3]==76*16 && runs[4]==50*16 && runs[5]==22*16
+    assert runs[6]==6 && runs[7]==6 && runs[10]==0
+    assert runs[12]==7 && runs[13]==s.d.doc.len() && runs[15]==(76+44)*16
+    let starts=row_starts(s)
+    assert starts.len()==4 && starts[1]==0 && starts[2]==6 && starts[3]==7
+    s.top=1
+    assert source_runs(s,ui.Rect {x:0.0,y:0.0,w:500.0,h:300.0}).len()==12
+}

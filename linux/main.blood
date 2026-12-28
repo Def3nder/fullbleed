@@ -515,6 +515,8 @@ priv fn run_linux(move d:Draft,paths:Vec<str>) -> u8 needs {std.sys.Fs,ui.Window
                 secondary.invalidate()
             }
         }
+        if s.detached=="write" && pane.is_open() {publish_editor(s,pane,secondary,true)}
+        else {publish_editor(s,win,scene,false)}
         if !s.pictures.items.is_empty() {
             if s.picture_pane {picture_visibility(mut s.pictures,secondary,s.tabs.id,true,s.external_frame.height,s.pane_h+s.external_frame.height)}
             else {picture_visibility(mut s.pictures,scene,s.tabs.id,false,s.frame.height+content_top(s),vp.h+s.frame.height-42.0)}

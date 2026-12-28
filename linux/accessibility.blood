@@ -136,7 +136,7 @@ priv fn accessibility_tick(mut s:Linux,win:ui.Window,pane:ui.Window,preferences:
             access_button(mut list,"Open file",Action {op:"open"})
             access_button(mut list,"Open folder",Action {op:"openFolder"})
         } else {
-            let mode=if s.mode=="visual" {"Visual"} else if s.mode=="read" {"Preview"} else if s.mode=="split" {"Split"} else {"Source"}
+            let mode=if s.detached=="write" {"Source"} else if s.mode=="visual" {"Visual"} else if s.mode=="read" {"Preview"} else if s.mode=="split" {"Split"} else {"Source"}
             title="${file_name(s.d.path)} · $mode · Markdown source"
             access_control(mut list,"R",mode=="Source","Source","",Action {op:"write"})
             access_control(mut list,"R",mode=="Visual","Visual","",Action {op:"visual"})

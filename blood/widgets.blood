@@ -42,6 +42,18 @@ priv struct Action {
     anchor:ui.Id=ui.Id.none()
 }
 
+// Screen readers need words for controls that only show a symbol.
+priv fn control_name(op:str) -> str {
+    match op {
+        "sidebar"=>"Sidebar","open"=>"Open file","format"=>"Formatting toolbar","saveFile"=>"Save",
+        "commandMenu"=>"Commands","outline"=>"Outline","find"=>"Find","prevTab"=>"Previous tab","nextTab"=>"Next tab",
+        "newTab"=>"New tab","closeAt"=>"Close tab","refreshFolder"=>"Refresh folders","openFolder"=>"Add folder",
+        "styleFolder"=>"Color and icon","back"=>"Back","forward"=>"Forward","zoomOut"=>"Zoom out","zoomIn"=>"Zoom in",
+        "find:prev"=>"Previous match","find:next"=>"Next match","hide"|"hidePopover"|"pane:close"=>"Close",
+        _=>""
+    }
+}
+
 priv fn button(mut v:ui.View<Action>,t:Theme,op:str,sym:str,title:str,x:f32,y:f32,w:f32,active:bool) {
     let save=op=="save"
     let c=if save {t.buttonText} else if active {t.accent} else if title.is_empty() {t.ink} else {t.muted}
@@ -50,7 +62,10 @@ priv fn button(mut v:ui.View<Action>,t:Theme,op:str,sym:str,title:str,x:f32,y:f3
     v.stack(op,at(x,y,w,30.0)) {mut v =>
         v.stack("body",ui.Box {h:.Fill,style:st}) {mut v =>
             v.on_click(Action {op:op.clone()})
-            if title.is_empty() {icon(mut v,"icon",sym,(w-17.0)*0.5,6.5,17.0,c)}
+            if title.is_empty() {
+                v.describe_click_label(control_name(op))
+                icon(mut v,"icon",sym,(w-17.0)*0.5,6.5,17.0,c)
+            }
             else {
                 let width=v.measure_text(title,ui.Font.sized(12.5,ui.FACE_SEMIBOLD))
                 let left=(w-width-22.0)*0.5

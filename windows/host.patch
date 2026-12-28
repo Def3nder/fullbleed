@@ -22,3 +22,178 @@
      return 1uLL;
  }
  
+--- a/pkg/ui/win/uia_win.c
++++ b/pkg/ui/win/uia_win.c
+@@ -496,6 +496,18 @@
+ } UiWinUiaNode;
+ 
+ static UiWinUiaRoot *uia_root_create(UiWinA11y *tree);
++// FullBleed's document editor is the window's first child (windows/access.cpp).
++extern IRawElementProviderFragment *fb_access_editor(HWND hwnd, IRawElementProviderFragment *root);
++extern bool fb_access_focused(HWND hwnd);
++extern double fb_access_hit(HWND hwnd, double x, double y);
++
++static HWND a11y_window(UiWinA11y *a) {
++    AcquireSRWLockShared(&a->mu);
++    HWND hwnd = a->detached ? NULL : a->hwnd;
++    ReleaseSRWLockShared(&a->mu);
++    return hwnd;
++}
++
+ static UiWinUiaNode *uia_node_create(UiWinA11y *tree, uint64_t node_id);
+ 
+ #define CONTAINER_OF(ptr, Type, member) \
+@@ -564,7 +576,11 @@
+     if (!a) return UIA_E_ELEMENTNOTAVAILABLE;
+     AcquireSRWLockShared(&a->mu);
+     bool detached = a->detached;
+-    if (!detached) {
++    bool editing = !detached && propId == UI_UIA_HasKeyboardFocusPropertyId && fb_access_focused(a->hwnd);
++    if (editing) {
++        pRetVal->vt = VT_BOOL;
++        pRetVal->boolVal = VARIANT_FALSE;
++    } else if (!detached) {
+         switch (propId) {
+             case UI_UIA_ControlTypePropertyId:
+                 pRetVal->vt = VT_I4;
+@@ -634,6 +650,10 @@
+     UiWinUiaRoot *self = CONTAINER_OF(p, UiWinUiaRoot, frag);
+     UiWinA11y *a = self->tree;
+     if (!a) return UIA_E_ELEMENTNOTAVAILABLE;
++    if (dir == NavigateDirection_FirstChild) {
++        *pRetVal = fb_access_editor(a11y_window(a), p);
++        if (*pRetVal) return S_OK;
++    }
+     uint64_t target_id = 0uLL;
+     AcquireSRWLockShared(&a->mu);
+     bool detached = a->detached;
+@@ -650,8 +670,21 @@
+         UiWinUiaNode *child = uia_node_create(a, target_id);
+         if (!child) return E_OUTOFMEMORY;
+         *pRetVal = &child->frag;
+-    }
+-    return S_OK;
++    } else if (dir == NavigateDirection_LastChild) {
++        *pRetVal = fb_access_editor(a11y_window(a), p);
++    }
++    return S_OK;
++}
++
++// The control after the editor, for the editor's own navigation.
++IRawElementProviderFragment *fb_access_first_node(IRawElementProviderFragment *root) {
++    UiWinA11y *a = CONTAINER_OF(root, UiWinUiaRoot, frag)->tree;
++    uint64_t id = 0uLL;
++    AcquireSRWLockShared(&a->mu);
++    if (!a->detached && a->root_first_child >= 0) id = a->entries[a->root_first_child].node.id;
++    ReleaseSRWLockShared(&a->mu);
++    UiWinUiaNode *node = id != 0uLL ? uia_node_create(a, id) : NULL;
++    return node ? &node->frag : NULL;
+ }
+ static HRESULT STDMETHODCALLTYPE root_frag_runtime_id(IRawElementProviderFragment *p, SAFEARRAY **pRetVal) {
+     (void)p;
+@@ -720,6 +753,8 @@
+     UiWinA11y *a = self->tree;
+     if (!a) return UIA_E_ELEMENTNOTAVAILABLE;
+     uint64_t hit_id = 0uLL;
++    double hit_area = 0.0;
++    bool hit_control = false;
+     AcquireSRWLockShared(&a->mu);
+     bool detached = a->detached;
+     if (!detached) {
+@@ -747,6 +782,8 @@
+                 if (!found_hit || area <= best_area) {
+                     found_hit = true;
+                     best_area = area;
++                    hit_area = area;
++                    hit_control = role_is_focusable(n->role);
+                     hit_id = n->id;
+                 }
+             }
+@@ -754,6 +791,14 @@
+     }
+     ReleaseSRWLockShared(&a->mu);
+     if (detached) return UIA_E_ELEMENTNOTAVAILABLE;
++    // Prefer a control in front of the editor, but not a container behind it
++    // or one of the labels that paint its text.
++    HWND hwnd = a11y_window(a);
++    double editor = fb_access_hit(hwnd, x, y);
++    if (editor > 0.0 && (hit_id == 0uLL || hit_area >= editor || !hit_control)) {
++        *pRetVal = fb_access_editor(hwnd, &self->frag);
++        if (*pRetVal) return S_OK;
++    }
+     if (hit_id != 0uLL) {
+         UiWinUiaNode *node = uia_node_create(a, hit_id);
+         if (!node) return E_OUTOFMEMORY;
+@@ -780,6 +825,11 @@
+     }
+     ReleaseSRWLockShared(&a->mu);
+     if (detached) return UIA_E_ELEMENTNOTAVAILABLE;
++    HWND hwnd = a11y_window(a);
++    if (fb_access_focused(hwnd)) {
++        *pRetVal = fb_access_editor(hwnd, &self->frag);
++        if (*pRetVal) return S_OK;
++    }
+     if (fid != 0uLL) {
+         UiWinUiaNode *node = uia_node_create(a, fid);
+         if (!node) return E_OUTOFMEMORY;
+@@ -978,7 +1028,7 @@
+                     break;
+                 case UI_UIA_HasKeyboardFocusPropertyId:
+                     pRetVal->vt = VT_BOOL;
+-                    pRetVal->boolVal = (a->has_focus && a->focus_id == n->id) ? VARIANT_TRUE : VARIANT_FALSE;
++                    pRetVal->boolVal = (a->has_focus && a->focus_id == n->id && !fb_access_focused(a->hwnd)) ? VARIANT_TRUE : VARIANT_FALSE;
+                     break;
+                 case UI_UIA_IsKeyboardFocusablePropertyId: {
+                     bool has_kbd_focus = a->has_focus && a->focus_id == n->id;
+@@ -1040,6 +1090,7 @@
+     UiWinA11y *a = self->tree;
+     if (!a) return UIA_E_ELEMENTNOTAVAILABLE;
+     bool return_root = false;
++    bool return_editor = false;
+     bool found_self = false;
+     uint64_t target_id = 0uLL;
+     AcquireSRWLockShared(&a->mu);
+@@ -1064,6 +1115,7 @@
+                     break;
+                 case NavigateDirection_PreviousSibling:
+                     if (e->prev_sib >= 0) target_id = a->entries[e->prev_sib].node.id;
++                    else if (e->parent_ix < 0) return_editor = true;
+                     break;
+                 default:
+                     break;
+@@ -1072,7 +1124,12 @@
+     }
+     ReleaseSRWLockShared(&a->mu);
+     if (!found_self) return UIA_E_ELEMENTNOTAVAILABLE;
+-    if (return_root) {
++    if (return_editor) {
++        UiWinUiaRoot *r = uia_root_create(a);
++        if (!r) return E_OUTOFMEMORY;
++        *pRetVal = fb_access_editor(a11y_window(a), &r->frag);
++        (void)root_release_impl(r);
++    } else if (return_root) {
+         UiWinUiaRoot *r = uia_root_create(a);
+         if (!r) return E_OUTOFMEMORY;
+         *pRetVal = &r->frag;
+@@ -1617,7 +1674,9 @@
+         if (a->has_focus != next_has || a->focus_id != next_focus) {
+             a->has_focus = next_has;
+             a->focus_id = next_focus;
+-            emit_focus_event = next_has;
++            // The editor paints into a plain group and reports its own focus.
++            int32_t fx = next_has ? find_entry_locked(a, next_focus) : -1;
++            emit_focus_event = next_has && (fx < 0 || a->entries[fx].node.role != UI_A11Y_ROLE_GROUP);
+             new_focus_id = next_focus;
+         }
+     }
+--- a/pkg/ui/a11y.blood
++++ b/pkg/ui/a11y.blood
+@@ -917,6 +917,8 @@
+                     is_image = true
+                     if mk.value_len > 0u32 { alt_label = .Some((mk.value_at, mk.value_len)) }
+                 }
++                // Name symbol-only buttons. Upstream only sends this text to Android.
++                if mk.extra == MARK_CLICK_LABEL && mk.value_len > 0u32 { alt_label = .Some((mk.value_at, mk.value_len)) }
+                 if mk.field_label is .Some(_) { field_label = mk.field_label }
+                 flags = flags | mk.flags
+                 if mk.extra == 0u8 && mk.value_len > 0u32 {

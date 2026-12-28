@@ -31,6 +31,7 @@ priv fn checkbox(mut v:ui.View<Action>,t:Theme,checked:bool,index:u64) {
         bg:if checked {.Some(color(t.accent))} else {.None}})
     v.stack("task$index",ui.Box {w:fixed(16.0),h:fixed(16.0),style:box}) {mut v =>
         v.on_click(Action {op:"task",index})
+        v.describe_click_label(if checked {"Completed task"} else {"Open task"})
         if checked {icon(mut v,"tick","check",0.0,0.0,16.0,t.buttonText)}
     }
     v.spacer("inset$index",fixed(10.0),fixed(1.0))

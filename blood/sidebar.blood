@@ -16,6 +16,7 @@ priv fn file_row(mut v:ui.View<Action>,item:FileEntry,path:str,t:Theme,i:u64,w:f
                 v.stack("style",at(x+12.0,3.0,25.0,25.0)) {mut v =>
                     v.stack("target",ui.Box {style:hover,h:.Fill}) {mut v =>
                         v.on_click(Action {op:"styleFolder",index:i,anchor:v.scope_id()})
+                        v.describe_click_label(control_name("styleFolder"))
                         icon(mut v,"icon",item.symbol,4.0,4.0,17.0,c)
                     }
                 }

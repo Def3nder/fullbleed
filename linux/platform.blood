@@ -187,3 +187,6 @@ priv fn hand_off_launch() -> bool {false}
 
 // Compositors and window_frame.blood already follow the palette.
 priv fn tint_caption(mut win:ui.Window,dark:bool) needs {ui.WindowHost} {}
+
+// AT-SPI reads the draft through accessibility.c, which needs no positions.
+priv fn publish_editor(s:Linux,win:ui.Window,scene:ui.Scene<Action>,detached:bool) needs {ui.WindowHost,DesktopShell} {}

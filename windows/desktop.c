@@ -131,20 +131,6 @@ void fb_desktop_surrounding(uint64_t host, const uint8_t *text, uint64_t len, ui
     (void)host; (void)text; (void)len; (void)cursor; (void)anchor; (void)generation;
 }
 
-// pkg/ui publishes its controls through UI Automation.
-uint64_t fb_desktop_access_enabled(void) { return 0; }
-uint64_t fb_desktop_access_focus(uint64_t host) {
-    HWND hwnd = ui_win_hwnd_for_host(host);
-    return hwnd && GetForegroundWindow() == hwnd;
-}
-uint64_t fb_desktop_access_update(const uint8_t *body, uint64_t body_len, const uint8_t *title, uint64_t title_len,
-    const uint8_t *labels, uint64_t labels_len, uint64_t tab, uint64_t rev, uint64_t anchor, uint64_t caret,
-    uint64_t writing, uint64_t *reply, uint64_t count) {
-    (void)body; (void)body_len; (void)title; (void)title_len; (void)labels; (void)labels_len; (void)tab;
-    (void)rev; (void)anchor; (void)caret; (void)writing; (void)reply; (void)count;
-    return 0;
-}
-
 // ---------------------------------------------------------------------------
 // Clipboard. Text goes through pkg/ui. These add images and HTML.
 static struct { uint8_t *data; size_t size; } paste;

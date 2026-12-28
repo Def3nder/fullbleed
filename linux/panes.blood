@@ -230,6 +230,7 @@ priv fn pane_menu(mut v:ui.View<Action>,s:Linux,x:f32,y:f32,w:f32,h:f32) {
     v.stack("paneMenu",ui.Box {h:.Fill,style:layer}) {mut v =>
         v.rect("backdrop",ui.Box.fill())
         v.on_click(Action {op:"pane:close"})
+        v.describe_click_label("Close")
         v.stack("origin",at(left,top,292.0,168.0)) {mut v =>
             let card=v.style(ui.Style {radius:12.0,border_w:1.0,border:.Some(color(t.line)),bg:.Some(color(t.bar)),shadow_blur:18.0,shadow_alpha:0.24,shadow_dy:5.0})
             v.stack("options",ui.Box {style:card,h:.Fill}) {mut v =>

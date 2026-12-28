@@ -55,7 +55,12 @@ priv fn settings_button(mut v:ui.View<Action>,t:Theme,key:str,title:str,x:f32,y:
             bg:.Some(color(bg)),hover_bg:.Some(color(if main {t.accent} else {t.hover})),
             pressed_bg:.Some(color(if main {t.button} else {t.selected})),
             opacity:if enabled {1.0} else {0.5},focus_for:v.scope_id().child("action")})
-        if enabled {v.button_box("action",title,.Fill,.Fill,style,a.clone())}
+        if enabled {
+            v.button_box("action",title,.Fill,.Fill,style,a.clone())
+            // A lone arrow or sign needs a name. Pairs step backward first.
+            if title=="‹" || title=="›" {v.describe_click_label(if title=="‹" {"Previous"} else {"Next"})}
+            else if title.len()<4 && !control_name(a.op).is_empty() {v.describe_click_label(control_name(a.op))}
+        }
         else {
             v.row("disabled",ui.Box {style:style,h:.Fill,align:.Center}) {mut v =>
                 v.describe(ui.DISABLED,"")

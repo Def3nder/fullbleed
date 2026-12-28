@@ -3,6 +3,7 @@
 python windows/build.py            build .build/windows/FullBleed
 python windows/build.py dev        build faster, without size optimization
 python windows/build.py test       run the Blood tests
+python windows/build.py access     open the last build and read it like a screen reader
 python windows/build.py package    build, then write a portable ZIP
 
 Blood, Clang and Cargo come from PATH, or from a .toolchain folder at the
@@ -100,7 +101,7 @@ def packages():
     put(out/'staged',stamp)
 
 LIBS = ('cabinet comctl32 comdlg32 shell32 shlwapi shcore ole32 oleaut32 advapi32 user32 gdi32 '
-    'windowscodecs d2d1 dwrite winhttp runtimeobject uuid').split()
+    'windowscodecs d2d1 dwrite winhttp runtimeobject uiautomationcore uuid').split()
 
 # Linux supplies the desktop interface. These modules have Win32 versions.
 shared = re.search(r'LINUX_SHARED := ((?:.*\\\n)*.*)',text(root/'Makefile'))[1].replace('\\','').split()
@@ -116,7 +117,7 @@ def sources():
             files[path.name] = text(path).replace('std.os.Libc','LocalPipe')
     for path in (root/'windows').glob('*.blood'):
         files[path.name] = text(path)
-    for name in ('desktop.c','pipe.c','pictures.cpp','print.cpp'):
+    for name in ('desktop.c','pipe.c','pictures.cpp','print.cpp','access.cpp'):
         files[name] = text(root/'windows'/name)
     for name in ('rules.h','tables.c'):
         files[name] = text(root/'blood/generated/syntax'/name)
@@ -137,7 +138,7 @@ def sources():
     ffi: .Some { value: Ffi {
         symbols: ["fb_rx_*", "fb_syntax", "fb_picture_*", "fb_desktop_*"]
         windows: Link {
-            c_sources: ["tables.c", "desktop.c", "pipe.c", "pictures.cpp", "print.cpp"]
+            c_sources: ["tables.c", "desktop.c", "pipe.c", "pictures.cpp", "print.cpp", "access.cpp"]
             c_flags: ["-DUNICODE", "-D_UNICODE", "-D_CRT_SECURE_NO_WARNINGS"]
             libs: [@LIBS@]
         }
@@ -215,12 +216,32 @@ def native_test():
     run('clang',*flags,*sources,'-o',program,*(f'-l{n}' for n in LIBS))
     run(program)
 
+def access_test():
+    """Drive the built app through UI Automation with the .NET client in Windows."""
+    framework = Path(os.environ['WINDIR'])/'Microsoft.NET/Framework64/v4.0.30319'
+    folder = out/'access'
+    shutil.rmtree(folder,ignore_errors=True)
+    folder.mkdir(parents=True)
+    client = folder/'access_test.exe'
+    run(framework/'csc.exe','/nologo','/platform:x64','/codepage:65001',f'/lib:{framework}/WPF','/r:UIAutomationClient.dll',
+        '/r:UIAutomationTypes.dll','/r:WindowsBase.dll',f'/out:{client}',root/'windows/access_test.cs')
+    # A separate profile keeps the test away from a running FullBleed.
+    env['FULLBLEED_CONFIG'] = str(folder/'profile')
+    note = folder/'note.md'
+    note.write_text('# Überschrift 🩸 eins\n\nEin Satz mit ordner_name, und mehr. '+'Dieser Absatz bricht um. '*12+
+        '\n\n- Punkt e\u0301 zwei\n- drei\n',encoding='utf-8')
+    app = subprocess.Popen([str(out/'FullBleed/FullBleed.exe'),str(note)])
+    try:
+        run(client,app.pid)
+    finally:
+        app.kill()
+
 def build(fast):
     flags = ['--dev'] if fast else ['--release','--opt','z','--lto','full']
-    run(env['BLOOD'],'build','fullbleed.main',*flags,'-o','../fullbleed-built.exe',cwd=stage)
+    run(env['BLOOD'],'build','fullbleed.main',*flags,'-o','../fullbleed-linked.exe',cwd=stage)
     app = out/'FullBleed'
     app.mkdir(exist_ok=True)
-    linked = out/'fullbleed-built.exe'
+    linked = out/'fullbleed-linked.exe'
     resources(linked)
     # .com wins over .exe in a terminal, so "fullbleed list" gets a console.
     for name,kind in (('FullBleed.exe',2),('fullbleed.com',3)):
@@ -246,7 +267,7 @@ def package():
 
 if __name__=='__main__':
     task = sys.argv[1] if len(sys.argv)>1 else 'build'
-    if sys.platform!='win32' or task not in ('stage','dev','build','test','package'):
+    if sys.platform!='win32' or task not in ('stage','dev','build','test','access','package'):
         sys.exit(__doc__)
     toolchain()
     grammar()
@@ -255,6 +276,8 @@ if __name__=='__main__':
     if task=='test':
         native_test()
         run(env['BLOOD'],'test','fullbleed',cwd=stage)
+    if task=='access':
+        access_test()
     if task in ('dev','build','package'):
         build(task=='dev')
     if task=='package':

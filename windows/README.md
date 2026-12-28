@@ -27,7 +27,11 @@ The [Linux guide](../linux/README.md) describes the shared interface and its sho
 - Image paths can use `/` or `\`. Images and links on network shares (`\\server\…`) are not loaded from a document, because Windows could send your sign-in to that server. Use a mapped drive instead.
 - WebP images need the WebP codec. Windows 11 includes it, and Windows 10 offers it in the Microsoft Store as WebP Image Extensions.
 
-Known gaps. Screen readers see buttons and fields through UI Automation, but not yet the text of the document editor. Input methods compose text normally but can't reconvert text that is already in the document.
+## Screen readers and Magnifier
+
+Narrator, NVDA and other UI Automation clients can read the open document by character, word, line and paragraph, follow the caret and selection, and select text. Lines match the wrapped lines on screen. The document reads as its Markdown source in every view, including Visual and Preview, and its name says which view is open. Preview is read-only. Buttons, tabs, tasks and images have names. Magnifier follows the caret.
+
+Input methods compose text normally but can't reconvert text that is already in the document.
 
 ## Build
 
@@ -44,15 +48,17 @@ Put `blood` and LLVM on PATH, or unpack them into `.toolchain\blood` and `.toolc
 python windows/build.py            # .build/windows/FullBleed
 python windows/build.py dev        # faster build without size optimization
 python windows/build.py test       # native service tests and the Blood tests
+python windows/build.py access     # read the built app like a screen reader
 python windows/build.py package    # portable ZIP in .build/distribution
 ```
 
 ## How it fits together
 
-[build.py](build.py) stages the locked `pkg/ui`, the shared modules from [blood](../blood) and the desktop interface from [linux](../linux). [platform.blood](platform.blood) and [transport.blood](transport.blood) replace the two modules that call the operating system. The build adds the Blood half of three Linux patches to `pkg/ui`, plus [host.patch](host.patch), which keeps the window's size when you zoom.
+[build.py](build.py) stages the locked `pkg/ui`, the shared modules from [blood](../blood) and the desktop interface from [linux](../linux). [platform.blood](platform.blood) and [transport.blood](transport.blood) replace the modules that call the operating system. The build adds the Blood half of three Linux patches to `pkg/ui`, plus [host.patch](host.patch), which keeps the window's size when you zoom and makes room for the document in its UI Automation tree.
 
 - [desktop.c](desktop.c) has dialogs, clipboard, file drops, appearance and shell integration.
 - [pictures.cpp](pictures.cpp) decodes images with WIC, loads remote ones with WinHTTP and draws diagrams and equations with Direct2D and DirectWrite.
+- [access.cpp](access.cpp) is the UI Automation text provider. [access.blood](access.blood) tells it where the text is, and [access_test.cs](access_test.cs) checks it with a real client.
 - [pipe.c](pipe.c) carries CLI, MCP and single-window requests.
 - [print.cpp](print.cpp) renders the exported PDF to a printer.
 - [native_test.c](native_test.c) tests these on a private window station with its own clipboard.
