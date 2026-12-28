@@ -33,11 +33,11 @@ priv fn pristine_tab(s:Linux) -> bool {
 priv fn tab_other(s:Linux,i:u64) -> u64 {if i<s.tabs.active {i} else {i-1}}
 
 priv fn lookup_file(s:Linux,path:str) -> Option<u64> {
-    let key=std.path.normalize(path)
-    if !s.d.untitled && std.path.normalize(s.d.path)==key {return .Some(s.tabs.active)}
+    let key=path_key(path)
+    if !s.d.untitled && path_key(s.d.path)==key {return .Some(s.tabs.active)}
     for i in 0..s.tabs.others.len() {
         let d=s.tabs.others[i].d
-        if !d.untitled && std.path.normalize(d.path)==key {
+        if !d.untitled && path_key(d.path)==key {
             return .Some(if i<s.tabs.active {i} else {i+1})
         }
     }

@@ -17,7 +17,7 @@ priv fn command_action(op:str) -> Action {
 
 priv fn menu_items(p:LinuxPreferences,query:str) -> Vec<LinuxCommand> {
     let items=commands(p)
-    items.push(LinuxCommand {op:"revealCurrent",title:"Show in File Manager",chord:""})
+    items.push(LinuxCommand {op:"revealCurrent",title:reveal_title.clone(),chord:""})
     // Group file operations together and leave Quit at the bottom.
     let extra=[
         ["undo","Undo","z"],["redo","Redo","Z"],["cut","Cut","x"],["copy","Copy","c"],

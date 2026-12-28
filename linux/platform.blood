@@ -1,0 +1,189 @@
+namespace fullbleed
+
+// Linux desktop services. windows/platform.blood supplies the same functions
+// for Win32, so the rest of this folder stays independent of the platform.
+priv extern service DesktopShell {
+    fn unset(name:std.ffi.CStr) -> i32 = "unsetenv"
+}
+
+// File-manager launches use their own per-display, per-profile endpoint.
+// Only reuse the transport. Agent permissions and requests never go here.
+priv fn desktop_endpoint() -> str needs {std.sys.Env} {
+    let runtime=std.sys.Env.var("XDG_RUNTIME_DIR") ?? ""
+    let display=std.sys.Env.var("WAYLAND_DISPLAY") ?? ""
+    if display.is_empty() {display=std.sys.Env.var("DISPLAY") ?? ""}
+    if !runtime.starts_with("/") || display.is_empty() {return ""}
+    let key=ui.key(display).child(settings_directory()).bits
+    let path=std.path.join(runtime,"fullbleed-open-$key/open.sock")
+    if path.len()>107 {""} else {move path}
+}
+
+// The launcher's token belongs to one activation. Consume it before
+// starting worker threads or spawning a file picker or other helper.
+priv fn launch_token() -> str needs {std.sys.Env,DesktopShell} {
+    let token=std.sys.Env.var("XDG_ACTIVATION_TOKEN") ?? return ""
+    let _=DesktopShell.unset(c"XDG_ACTIVATION_TOKEN")
+    if token.len()>2048 {""} else {move token}
+}
+
+// Invoke the desktop picker directly. A missing helper offers the inline
+// path field. An explicit cancellation always leaves the draft alone.
+priv fn picked_path(output:str) -> str {
+    let end=output.len()
+    if output.ends_with("\n") {end-=1}
+    let path=output[0..end]
+    if !path.starts_with("/") || path.contains("\0") {return ""}
+    path.clone()
+}
+
+priv fn desktop_path(action:str,start:str) -> Option<str> needs {std.sys.Env,std.sys.Process} {
+    let desktop=std.sys.Env.var("XDG_CURRENT_DESKTOP") ?? ""
+    let picker=std.sys.Env.var("FULLBLEED_FILE_DIALOG") ?? ""
+    if picker=="path" {return .None}
+    let kde=desktop.contains("KDE")
+    let save=action=="saveAs" || action=="export" || action=="print"
+    let folder=action=="folder"
+    let title=if action=="export" {"Export HTML"} else if action=="print" {"Save as PDF"}
+        else if save {"Save Markdown As"} else if folder {"Open Folder"} else {"Open Markdown"}
+    let kind=if action=="export" {"HTML"} else if action=="print" {"PDF"} else {"Markdown"}
+    let pattern=if action=="export" {"*.html *.htm"} else if action=="print" {"*.pdf"} else {"*.md *.markdown *.mdown *.mkd *.txt"}
+    let initial=if save {start.clone()} else {
+        let dir=std.path.parent(start) ?? "/"
+        if dir=="/" {dir.clone()} else {"$dir/"}
+    }
+    for use_kde in [kde,!kde] {
+        let cmd=std.sys.command(if use_kde {"kdialog"} else {"zenity"})
+        if use_kde {
+            std.sys.arg(mut cmd,"--title")
+            std.sys.arg(mut cmd,title)
+            std.sys.arg(mut cmd,if folder {"--getexistingdirectory"} else if save {"--getsavefilename"} else {"--getopenfilename"})
+            std.sys.arg(mut cmd,initial)
+            if !folder {std.sys.arg(mut cmd,"$kind ($pattern);;All files (*)")}
+        } else {
+            std.sys.arg(mut cmd,"--file-selection")
+            std.sys.arg(mut cmd,"--title=$title")
+            std.sys.arg(mut cmd,"--filename=$initial")
+            if folder {std.sys.arg(mut cmd,"--directory")}
+            else {
+                if save {
+                    std.sys.arg(mut cmd,"--save")
+                    std.sys.arg(mut cmd,"--confirm-overwrite")
+                }
+                std.sys.arg(mut cmd,"--file-filter=$kind | $pattern")
+                std.sys.arg(mut cmd,"--file-filter=All files | *")
+            }
+        }
+        let result=std.sys.Process.run_status(cmd) ?? continue
+        if result.status is .Code {code:0} {return .Some(picked_path(result.stdout))}
+        if result.status is .Code {code:1} {return .Some("")}
+    }
+    .None
+}
+
+test "Linux file dialogs preserve spaces and Unicode and reject nonlocal output" {
+    assert picked_path("/tmp/ Andréa's $ file.md \n")=="/tmp/ Andréa's $ file.md "
+    assert picked_path("relative.md\n")=="" && picked_path("")==""
+}
+
+priv fn agent_socket_path() -> str needs {std.sys.Env} {
+    if std.sys.Env.var("FULLBLEED_SOCKET") is .Some(path) {return path.clone()}
+    let runtime=std.sys.Env.var("XDG_RUNTIME_DIR") ?? ""
+    if runtime.starts_with("/") {return std.path.join(runtime,"fullbleed/agent.sock")}
+    let cache=std.sys.Env.var("XDG_CACHE_HOME") ?? ""
+    if cache.starts_with("/") {return std.path.join(cache,"fullbleed/agent.sock")}
+    let home=std.sys.Env.var("HOME") ?? ""
+    if home.starts_with("/") {std.path.join(home,".cache/fullbleed/agent.sock")} else {""}
+}
+
+// argv[0] may be a symlink, a relative path or just "fullbleed".
+priv fn executable_path() -> str needs {std.sys.Fs} {std.sys.Fs.read_link("/proc/self/exe") ?? ""}
+
+priv fn linux_pdf(html:str) -> Option<Vec<u8>> needs {std.sys.Process,std.sys.Fs} {
+    let (pid,nonce)=std.sys.Fs.temp_seed("fullbleed")
+    let path="/tmp/fullbleed-$pid-$nonce.html"
+    if !export_write(path,html,false) {return .None}
+    let cmd=std.sys.command("weasyprint")
+    cmd.timeout_ns=30000000000
+    std.sys.arg(mut cmd,path)
+    std.sys.arg(mut cmd,"-")
+    let result=try std.sys.run_bytes(cmd,67108864)
+    let _=try std.sys.Fs.remove(path)
+    let .Ok(pdf)=result else {return .None}
+    if pdf.truncated || pdf.timed_out || !(pdf.status is .Code {code:0}) {return .None}
+    if pdf.stdout.len()<5 || pdf.stdout[0]!=37 || pdf.stdout[1]!=80 || pdf.stdout[2]!=68 || pdf.stdout[3]!=70 {return .None}
+    .Some(move pdf.stdout)
+}
+
+priv const pdf_help:str="Check WeasyPrint."
+priv const print_help:str="Printing needs GTK 4.14+"
+priv fn temp_folder() -> str {"/tmp"}
+
+priv fn desktop_open(url:str) -> bool needs {std.sys.Process} {
+    let cmd=std.sys.command("gio")
+    std.sys.arg(mut cmd,"open")
+    std.sys.arg(mut cmd,url)
+    let result=std.sys.Process.run_status(cmd) ?? return false
+    result.status is .Code {code:0}
+}
+
+// FileManager1 expects an array of URIs in GVariant syntax. Encode every
+// non-path byte, including quotes, before passing it as a single argument.
+priv fn reveal_location(path:str) -> bool needs {std.sys.Process} {
+    if !path.starts_with("/") {return false}
+    let cmd=std.sys.command("gdbus")
+    for arg in ["call","--session","--timeout","2","--dest","org.freedesktop.FileManager1",
+        "--object-path","/org/freedesktop/FileManager1","--method","org.freedesktop.FileManager1.ShowItems",
+        "['${location_uri(path)}']",""] {std.sys.arg(mut cmd,arg)}
+    if (try std.sys.Process.run_status(cmd)) is .Ok(result) {
+        if result.status is .Code {code:0} {return true}
+    }
+    // Never execute an unknown file. Desktops without ShowItems can still
+    // open the enclosing directory through their default file manager.
+    desktop_open(location_uri(std.path.parent(path) ?? return false))
+}
+
+priv const reveal_title:str="Show in File Manager"
+
+priv fn use_as_default() -> str needs {std.sys.Process} {
+    let cmd=std.sys.command("gio")
+    std.sys.arg(mut cmd,"mime")
+    std.sys.arg(mut cmd,"text/markdown")
+    std.sys.arg(mut cmd,"fullbleed.desktop")
+    if (try std.sys.Process.run_status(cmd)).ok() is .Some(result) {
+        if result.status is .Code {code:0} {return "Default editor updated"}
+    }
+    "Install the desktop launcher first"
+}
+
+priv fn load_fonts(mut win:ui.Window) needs {ui.WindowHost} {
+    let _=win.font(ui.FACE_USER,"Inter",ui.FACE_REGULAR)
+    if !win.font(ui.FACE_USER+1u8,"Inter",ui.FACE_BOLD) {let _=win.font(ui.FACE_USER+1u8,"DejaVu Sans",ui.FACE_BOLD)}
+}
+
+priv const mono_family:str="monospace"
+priv const bold_mono_family:str="DejaVu Sans Mono"
+priv const window_help:str="Check the display and Vulkan driver."
+
+priv fn config_root(xdg:str,home:str) -> str {
+    if xdg.starts_with("/") {return std.path.join(xdg,"fullbleed")}
+    if home.starts_with("/") {return std.path.join(home,".config/fullbleed")}
+    ""
+}
+
+priv fn settings_directory() -> str needs {std.sys.Env} {
+    config_root(std.sys.Env.var("XDG_CONFIG_HOME") ?? "",std.sys.Env.var("HOME") ?? "")
+}
+
+test "Linux settings respect XDG directories" {
+    assert config_root("/xdg","/home/me")=="/xdg/fullbleed"
+    assert config_root("relative","/home/me")=="/home/me/.config/fullbleed"
+    assert config_root("","")==""
+}
+
+priv fn home_folder() -> str needs {std.sys.Env} {std.sys.Env.var("HOME") ?? ""}
+
+// Only Windows has separate console and windowed executables.
+priv fn hand_off_launch() -> bool {false}
+
+// Compositors and window_frame.blood already follow the palette.
+priv fn tint_caption(mut win:ui.Window,dark:bool) needs {ui.WindowHost} {}

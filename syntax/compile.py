@@ -6,6 +6,7 @@ import re
 import shutil
 import struct
 import subprocess
+import sys
 import lzma
 
 root = Path(__file__).resolve().parents[1]
@@ -29,9 +30,10 @@ for syntax in syntaxes:
             if 'Match' in rule:
                 m = rule['Match']
                 assert inputs.setdefault(m['regex'],m['has_captures']) == m['has_captures']
-(converter/'rules.json').write_text(json.dumps([dict(pattern=p,dynamic=d) for p,d in inputs.items()]))
-subprocess.run([os.environ.get('BLOOD','blood'),'build','--release','-o','convert'],cwd=converter,check=True)
-converted = json.loads(subprocess.check_output(['./convert'],cwd=converter))
+(converter/'rules.json').write_text(json.dumps([dict(pattern=p,dynamic=d) for p,d in inputs.items()]),encoding='utf-8')
+binary = 'convert.exe' if sys.platform=='win32' else 'convert'
+subprocess.run([os.environ.get('BLOOD','blood'),'build','--release','-o',binary],cwd=converter,check=True)
+converted = json.loads(subprocess.check_output([str(converter/binary)],cwd=converter))
 assert len(converted)==len(inputs) and all(v["rows"] for v in converted)
 variants = dict(zip(inputs,converted))
 for source in ['package.blood','package.lock','tables.c','main.blood']:
@@ -147,7 +149,7 @@ for name,aliases in extras.items():
         tokens.setdefault(alias,tokens[name])
 
 # Supplement the imported rules with the standalone scanner's additional tags.
-profiles = re.findall(r'Language \{title:"([^"]+)".*?aliases:"([^"]+)"',(out/'highlight.blood').read_text())
+profiles = re.findall(r'Language \{title:"([^"]+)".*?aliases:"([^"]+)"',(out/'highlight.blood').read_text(encoding='utf-8'))
 special = {'Blood','Mermaid','HLSL','Metal','V','Scheme'}
 for title,aliases in profiles:
     if title in special:
@@ -192,8 +194,39 @@ for pattern in regexes:
     raw.extend(pattern.encode())
     raw.append(0)
 assert len(raw) < 2**32
-blob = lzma.compress(raw)
-assert lzma.decompress(blob) == raw
+
+def pack(data):
+    if sys.platform!='win32':
+        blob = lzma.compress(data)
+        assert lzma.decompress(blob) == data
+        return blob
+    # Windows ships LZMS in cabinet.dll, so the app needs no extra library.
+    import ctypes
+    from ctypes import wintypes
+    cabinet = ctypes.WinDLL('cabinet',use_last_error=True)
+    lzms = 5
+    def run(name,source,capacity):
+        create,call,close = (getattr(cabinet,f) for f in name)
+        handle = ctypes.c_void_p()
+        size = ctypes.c_size_t()
+        target = ctypes.create_string_buffer(capacity)
+        create.argtypes = [wintypes.DWORD,ctypes.c_void_p,ctypes.POINTER(ctypes.c_void_p)]
+        call.argtypes = [ctypes.c_void_p,ctypes.c_char_p,ctypes.c_size_t,ctypes.c_char_p,ctypes.c_size_t,ctypes.POINTER(ctypes.c_size_t)]
+        close.argtypes = [ctypes.c_void_p]
+        if not create(lzms,None,ctypes.byref(handle)):
+            raise ctypes.WinError(ctypes.get_last_error())
+        try:
+            if not call(handle,source,len(source),target,capacity,ctypes.byref(size)):
+                raise ctypes.WinError(ctypes.get_last_error())
+        finally:
+            close(handle)
+        return target.raw[:size.value]
+    data = bytes(data)
+    blob = run(('CreateCompressor','Compress','CloseCompressor'),data,len(data)+65536)
+    assert run(('CreateDecompressor','Decompress','CloseDecompressor'),blob,len(data)) == data
+    return blob
+
+blob = pack(raw)
 with (out/'rules.h').open('w') as f:
     print('#define RAW_SIZE',len(raw),file=f)
     print('#define RX_COUNT',len(regexes),file=f)

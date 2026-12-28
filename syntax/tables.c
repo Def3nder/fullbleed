@@ -2,7 +2,10 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
-#ifdef __linux__
+#ifdef _WIN32
+#include <windows.h>
+#include <compressapi.h>
+#elif defined(__linux__)
 #include <lzma.h>
 #else
 #include <compression.h>
@@ -18,7 +21,14 @@ static int ready;
 // Called serially by the UI thread.
 static int prepare(void) {
     if(ready)return 1;
-#ifdef __linux__
+#ifdef _WIN32
+    DECOMPRESSOR_HANDLE unpack;
+    SIZE_T out=0;
+    if(!CreateDecompressor(COMPRESS_ALGORITHM_LZMS,NULL,&unpack))return 0;
+    BOOL ok=Decompress(unpack,packed,sizeof packed,table,sizeof table,&out);
+    CloseDecompressor(unpack);
+    if(!ok || out!=RAW_SIZE)return 0;
+#elif defined(__linux__)
     uint64_t limit=64ULL<<20;
     size_t in=0,out=0;
     if(lzma_stream_buffer_decode(&limit,0,NULL,packed,&in,sizeof packed,(uint8_t*)table,&out,sizeof table)!=LZMA_OK
@@ -39,8 +49,19 @@ static int prepare(void) {
     ready=1;
     return 1;
 }
-U fb_rx_catalog(void){return prepare()?(uintptr_t)strdup((const char*)(table+WORD_COUNT)):0;}
-#ifdef __linux__
+#ifdef _WIN32
+// The Windows C runtime has no strndup.
+static char *copy_text(const char *s,size_t limit){
+    size_t n=strnlen(s,limit);
+    char *p=malloc(n+1);
+    if(p){memcpy(p,s,n);p[n]=0;}
+    return p;
+}
+#else
+#define copy_text strndup
+#endif
+U fb_rx_catalog(void){return prepare()?(uintptr_t)copy_text((const char*)(table+WORD_COUNT),RAW_SIZE):0;}
+#if defined(__linux__) || defined(_WIN32)
 // Move the FFI result into Blood's byte buffer. A zero-length probe
 // leaves the allocation with the caller until the second call.
 U fb_rx_read(U raw,unsigned char *target,size_t capacity){
@@ -50,7 +71,7 @@ U fb_rx_read(U raw,unsigned char *target,size_t capacity){
     return n;
 }
 #endif
-U fb_rx_copy(Bytes s,size_t n){return (uintptr_t)strndup((const char*)s,n);}
+U fb_rx_copy(Bytes s,size_t n){return (uintptr_t)copy_text((const char*)s,n);}
 U fb_rx_aliases(void){return prepare()?ALIAS_START:0;}
 U fb_rx_word(U offset){return offset<WORD_COUNT?table[offset]:0;}
 U fb_rx_count(void){return RX_COUNT;}

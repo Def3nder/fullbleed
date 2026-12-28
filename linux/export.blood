@@ -47,22 +47,6 @@ priv fn export_write(path:str,bytes:[u8],replace:bool) -> bool needs {std.sys.Fs
     write_new_file(path,bytes)
 }
 
-priv fn linux_pdf(html:str) -> Option<Vec<u8>> needs {std.sys.Process,std.sys.Fs} {
-    let (pid,nonce)=std.sys.Fs.temp_seed("fullbleed")
-    let path="/tmp/fullbleed-$pid-$nonce.html"
-    if !export_write(path,html,false) {return .None}
-    let cmd=std.sys.command("weasyprint")
-    cmd.timeout_ns=30000000000
-    std.sys.arg(mut cmd,path)
-    std.sys.arg(mut cmd,"-")
-    let result=try std.sys.run_bytes(cmd,67108864)
-    let _=try std.sys.Fs.remove(path)
-    let .Ok(pdf)=result else {return .None}
-    if pdf.truncated || pdf.timed_out || !(pdf.status is .Code {code:0}) {return .None}
-    if pdf.stdout.len()<5 || pdf.stdout[0]!=37 || pdf.stdout[1]!=80 || pdf.stdout[2]!=68 || pdf.stdout[3]!=70 {return .None}
-    .Some(move pdf.stdout)
-}
-
 priv fn export_name(path:str,ext:str) -> str {
     let name=file_name(path)
     let end=path.len()
@@ -72,18 +56,18 @@ priv fn export_name(path:str,ext:str) -> str {
 
 // Print the same snapshot as Save as PDF, including unsaved edits. The
 // private spool file must live through the dialog and be removed on cancel.
-priv fn print_document(mut s:Linux) needs {std.sys.Process,std.sys.Fs,PictureHost,PrintDialog} {
+priv fn print_document(mut s:Linux) needs {std.sys.Process,DesktopShell,std.sys.Fs,PictureHost,PrintDialog} {
     let name=file_name(s.d.path)
     let html=linux_html(s.page,s.syntax,name,s.pictures)
-    let pdf=linux_pdf(html) ?? {s.d.status="Could not make PDF. Check WeasyPrint.";return}
+    let pdf=linux_pdf(html) ?? {s.d.status="Could not make PDF. $pdf_help";return}
     let (pid,nonce)=std.sys.Fs.temp_seed("fullbleed-print")
-    let path="/tmp/fullbleed-print-$pid-$nonce.pdf"
+    let path="${temp_folder()}/fullbleed-print-$pid-$nonce.pdf"
     if !export_write(path,pdf,false) {s.d.status="Could not prepare print job";return}
     let result=PrintDialog.show(path,"Print • $name")
     let _=try std.sys.Fs.remove(path)
     if result==2 {s.d.status="";return}
     if result==1 {s.d.status="Print job submitted";return}
-    let reason=if result==0 {"Printing needs GTK 4.14+"} else {"Print failed"}
+    let reason=if result==0 {print_help.clone()} else {"Print failed"}
     for c in commands(s.settings.prefs) {
         if c.op=="savePDF" {
             let key=display_chord(c.chord).replace(" + ","+")
@@ -93,7 +77,7 @@ priv fn print_document(mut s:Linux) needs {std.sys.Process,std.sys.Fs,PictureHos
     }
 }
 
-priv fn export_action(mut s:Linux,a:Action,win:ui.Window) -> bool needs {std.sys.Fs,std.sys.Env,std.sys.Process,ui.WindowHost,PictureHost,PrintDialog} {
+priv fn export_action(mut s:Linux,a:Action,win:ui.Window) -> bool needs {std.sys.Fs,std.sys.Env,std.sys.Process,DesktopShell,ui.WindowHost,PictureHost,PrintDialog} {
     if a.op=="print" {print_document(mut s);return true}
     let inline_path=a.op=="submit"
     // The file chooser uses the "print" tool for PDF destinations.
@@ -109,8 +93,8 @@ priv fn export_action(mut s:Linux,a:Action,win:ui.Window) -> bool needs {std.sys
         path=desktop_path(op,start) ?? {s.tool=op.clone();s.query=move start;return true}
     }
     if path.is_empty() {return true}
-    path=std.path.normalize(path)
-    if path==s.d.path || other_tab_open(s,path) {s.d.status="Already open in a tab";return true}
+    path=tidy_path(path)
+    if path_key(path)==path_key(s.d.path) || other_tab_open(s,path) {s.d.status="Already open in a tab";return true}
     let lower=std.text.ascii_lower_str(path)
     if !lower.ends_with(".$ext") && !(op=="export" && lower.ends_with(".htm")) {
         s.d.status="Choose a .$ext file name"
@@ -119,7 +103,7 @@ priv fn export_action(mut s:Linux,a:Action,win:ui.Window) -> bool needs {std.sys
     if inline_path && (std.sys.Fs.exists(path) ?? true) {s.d.status="Choose a new file name";return true}
     let html=linux_html(s.page,s.syntax,file_name(s.d.path),s.pictures)
     let ok=if op=="print" {
-        let bytes=linux_pdf(html) ?? {s.d.status="PDF export failed. Check WeasyPrint is installed.";return true}
+        let bytes=linux_pdf(html) ?? {s.d.status="PDF export failed. $pdf_help";return true}
         export_write(path,bytes,!inline_path)
     } else {!html.is_empty() && export_write(path,html,!inline_path)}
     if !ok {s.d.status="Export failed";return true}

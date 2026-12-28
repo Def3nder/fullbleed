@@ -1,0 +1,53 @@
+namespace fullbleed
+
+// Documents, links and settings share one spelling of a path. Windows accepts
+// forward slashes everywhere, so only drives and shares need special care.
+priv fn windows_paths() -> bool {std.os.target() is .Windows}
+
+priv fn rooted(path:str) -> bool {std.path.is_abs_in(std.path.host_flavor(),path)}
+
+priv fn slashes(path:str) -> str {
+    if windows_paths() {path.replace("\\","/")} else {path.clone()}
+}
+
+priv fn tidy_path(path:str) -> str {
+    if !windows_paths() {return std.path.normalize(path)}
+    slashes(std.path.normalize_in(.Windows,path))
+}
+
+// Two spellings that open the same file on a case-insensitive volume.
+priv fn path_key(path:str) -> str {
+    let key=tidy_path(path)
+    if windows_paths() {std.text.ascii_lower_str(key)} else {move key}
+}
+
+priv fn folder_of(path:str) -> Option<str> {
+    if !windows_paths() {return (try std.path.parent(path)).ok()}
+    let dir=std.path.parent_in(.Windows,path) ?? return .None
+    .Some(slashes(dir))
+}
+
+// The path in file:///C:/note.md starts at the drive, not at the slash.
+priv fn uri_path(path:str) -> str {
+    let clean=slashes(path)
+    if windows_paths() && clean.len()>=3 && clean.byte(0)==47 && clean.byte(2)==58 {return clean[1..clean.len()].clone()}
+    move clean
+}
+
+// A document must not make Windows sign in to a server it names.
+priv fn remote_path(path:str) -> bool {slashes(path).starts_with("//")}
+
+test "paths keep one spelling per platform and never treat a share as a local link" {
+    assert rooted("/tmp/a.md") && !rooted("notes/a.md") && !rooted("")
+    assert remote_path("//server/share/a.png") && !remote_path("/tmp/a.png")
+    assert tidy_path("/a/b/../c.md")=="/a/c.md" && (folder_of("/a/c.md") ?? "")=="/a"
+    assert uri_path("/tmp/a.md")=="/tmp/a.md"
+    if windows_paths() {
+        assert rooted("C:/a.md") && rooted("C:\\a.md") && !rooted("C:a.md")
+        assert tidy_path("C:\\Notes\\x\\..\\É.md")=="C:/Notes/É.md"
+        assert tidy_path("\\\\nas\\docs\\a.md")=="//nas/docs/a.md"
+        assert (folder_of("C:/a.md") ?? "")=="C:/" && uri_path("/C:/a.md")=="C:/a.md"
+        assert remote_path("\\\\server\\a.png") && remote_path("/\\server/a.png")
+        assert path_key("c:\\Notes\\A.md")==path_key("C:/notes/a.md")
+    }
+}

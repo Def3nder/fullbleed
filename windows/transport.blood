@@ -1,0 +1,110 @@
+namespace fullbleed
+
+// Named-pipe version of blood/agent_transport.blood with the same interface.
+// pipe.c frames, times out and authenticates requests on its own thread. The
+// UI thread only ever sees complete ones.
+priv extern service LocalPipe {
+    fn open(name:[u8]) -> u64 = "fb_desktop_pipe_open"
+    fn close(id:u64) = "fb_desktop_pipe_close"
+    fn pending(id:u64,mut size:[u64]) -> u64 = "fb_desktop_pipe_pending"
+    fn take(id:u64,serial:u64,mut out:[u8]) -> u64 = "fb_desktop_pipe_take"
+    fn alive(id:u64,serial:u64) -> u64 = "fb_desktop_pipe_alive"
+    fn reply(id:u64,serial:u64,data:[u8]) -> u64 = "fb_desktop_pipe_reply"
+    fn call(name:[u8],data:[u8]) -> u64 = "fb_desktop_pipe_call"
+    fn answer(mut out:[u8]) -> u64 = "fb_desktop_pipe_answer"
+}
+
+priv struct AgentListener {
+    sockets:Vec<i32> =[-1,-1]
+    epoch:u64=0
+}
+
+priv fn agent_access(mut pair:[i32],path:str,enabled:bool) -> bool needs {LocalPipe} {
+    if path.is_empty() {return !enabled}
+    if enabled {
+        if pair[0]>=0 {return true}
+        let id=LocalPipe.open(path)
+        if id==0 {return false}
+        pair[0]=id.to_i32()
+    } else if pair[0]>=0 {
+        LocalPipe.close(pair[0].to_u64())
+        pair[0]=-1
+    }
+    true
+}
+
+priv struct AgentChannel {
+    client:i32=-1
+    listener:i32=-1
+    epoch:u64=0
+    input:std.bytes.Bytes=std.bytes.Bytes.new()
+    output:str=""
+}
+
+priv fn agent_reply(mut c:AgentChannel,move result:str) {
+    c.input.clear()
+    c.output=move result
+}
+
+priv fn send_reply(c:AgentChannel,result:str) needs {LocalPipe} {
+    if c.client<0 || c.listener<0 {return}
+    let _=LocalPipe.reply(c.listener.to_u64(),c.client.to_u64(),result)
+}
+
+priv fn close_client(mut c:AgentChannel) needs {LocalPipe} {
+    send_reply(c,problem("Access changed."))
+    c=AgentChannel {}
+}
+
+// Hand over each request once. A change of access invalidates one that is
+// still waiting for the editor.
+priv fn poll_channel(listener:AgentListener,mut channel:AgentChannel) -> bool needs {LocalPipe,std.sys.Clock} {
+    let raw=listener.sockets[0]
+    if raw<0 {return false}
+    let id=raw.to_u64()
+    if channel.client>=0 {
+        if channel.epoch!=listener.epoch {close_client(mut channel);return false}
+        if channel.output.is_empty() && LocalPipe.alive(id,channel.client.to_u64())!=0 {return false}
+        send_reply(channel,channel.output)
+        channel=AgentChannel {}
+        return false
+    }
+    let size:Vec<u64> =[0]
+    let serial=LocalPipe.pending(id,mut size)
+    if serial==0 || size[0]==0 {return false}
+    let bytes:Vec<u8> =Vec.filled(size[0],0)
+    if LocalPipe.take(id,serial,mut bytes)!=size[0] {return false}
+    channel=AgentChannel {client:serial.to_i32(),listener:raw,epoch:listener.epoch}
+    channel.input.push_bytes(bytes)
+    true
+}
+
+priv fn agent_exchange(path:str,request:str) -> str needs {LocalPipe} {
+    let state=LocalPipe.call(path,request)
+    if state==0 {return problem("Open FullBleed and enable CLI and MCP access in Settings → General.")}
+    if state==1 {return problem("Cannot verify FullBleed pipe owner.")}
+    let empty:Vec<u8> =[]
+    let size=LocalPipe.answer(mut empty)
+    if state==2 || size==0 {return problem("No response from FullBleed.")}
+    let bytes:Vec<u8> =Vec.filled(size,0)
+    let _=LocalPipe.answer(mut bytes)
+    std.text.from_utf8_slice(bytes) ?? problem("Invalid reply from FullBleed.")
+}
+
+test "a pipe has one owner, survives an idle poll and refuses unknown names" {
+    provide {LocalPipe,std.sys.Host} {
+        let a=AgentListener {}
+        let b=AgentListener {}
+        let c=AgentChannel {}
+        let (pid,nonce)=std.sys.Fs.temp_seed("pipe")
+        let name="fullbleed-test-$pid-$nonce"
+        assert agent_access(mut a.sockets.slice_mut(0,2),name,true)
+        assert !agent_access(mut b.sockets.slice_mut(0,2),name,true)
+        assert !poll_channel(a,mut c) && c.client<0
+        assert agent_access(mut a.sockets.slice_mut(0,2),name,false)
+        assert agent_access(mut b.sockets.slice_mut(0,2),name,true)
+        assert agent_access(mut b.sockets.slice_mut(0,2),name,false)
+        assert !agent_access(mut b.sockets.slice_mut(0,2),"..\\other",true)
+        assert agent_exchange(name,"{}").contains("Open FullBleed")
+    }
+}

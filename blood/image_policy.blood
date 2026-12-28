@@ -46,9 +46,9 @@ priv fn image_path(file:str,document:str) -> str {
         }
     }
     if !allowed {return ""}
-    if file.starts_with("/") || file.starts_with("~") {return file.clone()}
+    if rooted(file) || file.starts_with("~") {return file.clone()}
     if document.is_empty() {return ""}
-    std.path.join(std.path.parent(document) ?? return "",file)
+    std.path.join(folder_of(document) ?? return "",file)
 }
 
 priv struct PicturePlan {

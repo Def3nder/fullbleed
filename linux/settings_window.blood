@@ -8,7 +8,7 @@ priv fn queue_preferences(mut s:Linux,move a:Action,move cmds:ui.Cmds<Action>) -
     move cmds
 }
 
-priv fn preference_event(mut s:Linux,a:Action,win:ui.Window) needs {ui.WindowHost,std.sys.Fs,std.sys.Process,std.sys.Clock} {
+priv fn preference_event(mut s:Linux,a:Action,win:ui.Window) needs {ui.WindowHost,std.sys.Fs,std.sys.Process,DesktopShell,std.sys.Clock} {
     let op=a.op
     if op=="quit" || op=="setting" && a.text=="separate" {
         s.pending.push(a.clone())
@@ -21,14 +21,7 @@ priv fn preference_event(mut s:Linux,a:Action,win:ui.Window) needs {ui.WindowHos
     }
     if s.settings.open && s.settings.confirm_default && op=="useDefault" {
         s.settings.confirm_default=false
-        let cmd=std.sys.command("gio")
-        std.sys.arg(mut cmd,"mime")
-        std.sys.arg(mut cmd,"text/markdown")
-        std.sys.arg(mut cmd,"fullbleed.desktop")
-        s.settings.warning="Install the desktop launcher first"
-        if (try std.sys.Process.run_status(cmd)).ok() is .Some(result) {
-            if result.status is .Code {code:0} {s.settings.warning="Default editor updated"}
-        }
+        s.settings.warning=use_as_default()
         return
     }
     let _=settings_action(mut s,a)
@@ -50,8 +43,7 @@ priv fn preferences_frame(mut s:Linux,mut win:ui.Window,mut scene:ui.Scene<Actio
         let initial=restore_window(mut win,s.settings.windows.saved.settings,700,360)
         s.settings.windows.last.settings=initial.clone()
         scene=ui.Scene.new<Action>(if initial.w==0 {940.0} else {initial.w.to_f32()},if initial.h==0 {690.0} else {initial.h.to_f32()})
-        let _=win.font(ui.FACE_USER,"Inter",ui.FACE_REGULAR)
-        let _=win.font(ui.FACE_USER+1u8,"Inter",ui.FACE_BOLD)
+        load_fonts(mut win)
     } else if s.settings.raise_window {
         win.set_visible(false)
         win.set_visible(true)

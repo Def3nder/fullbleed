@@ -69,7 +69,8 @@ priv fn picture_file(src:str,path:str,home:str) -> str {
     if src.starts_with("file:///") {value=src[7..src.len()].clone()}
     else if src.starts_with("file://localhost/") {value=src[16..src.len()].clone()}
     else if src.starts_with("//") || src.contains("://") || src.starts_with("file:") {return ""}
-    let file=unescape_path(value)
+    let file=uri_path(unescape_path(value))
+    if remote_path(file) {return ""}
     if file.starts_with("~/") && !home.is_empty() {let tail=file[2..file.len()].clone();return image_path(std.path.join(home,tail),path)}
     if file.starts_with("~") {return ""}
     image_path(file,path)

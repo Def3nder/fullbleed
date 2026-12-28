@@ -29,33 +29,12 @@ priv fn tool_for(op:str,edit:bool) -> Option<Tool> {
     }
     .None
 }
+
 priv fn tool_keys(tool:Tool) -> Vec<str> {
     if tool.fields.is_empty() {return []}
     tool.fields.split(" ")
 }
-priv fn cli_ready(fd:std.os.Fd,events:i16) -> bool needs {std.os.Libc} fails {std.os.Errno} {
-    let batch=std.os.poll_batch(fd.borrow().raw_fd(),events)
-    std.os.Libc.poll(mut batch,std.ffi.CNfds.from_u64(1),10000)?>0
-}
-priv fn exchange(fd:std.os.Fd,request:str) -> str needs {std.os.Libc} fails {std.os.Errno} {
-    let sent=0u64
-    while sent<request.len() {
-        if !cli_ready(fd,std.os.POLLOUT)? {return ""}
-        let size=send_from(fd,request,sent)?
-        if size==0 {return ""}
-        sent+=size
-    }
-    std.os.shutdown_write(fd)?
-    let bytes=std.bytes.Bytes.new()
-    let chunk:Vec<u8> =Vec.filled(16384,0)
-    loop {
-        if !cli_ready(fd,std.os.POLLIN)? {return ""}
-        let size=std.os.recv(fd,mut chunk.slice_mut(0,16384))?
-        if size==0 {break}
-        bytes.push_bytes(chunk[0..size])
-    }
-    bytes.to_str() ?? ""
-}
+
 priv fn cli_call(tool:Tool,args:std.json.Value) -> str needs {std.os.Libc,std.sys.Env} {
     let .Object {keys,..}=args else {return problem("Expected an argument object.")}
     let fields=tool_keys(tool)
@@ -81,13 +60,7 @@ priv fn cli_call(tool:Tool,args:std.json.Value) -> str needs {std.os.Libc,std.sy
     }
     let request=std.json.encode(payload.finish())
     if request.len()>4194304 {return problem("Maximum request size is 4 MiB.")}
-    let path=agent_socket_path()
-    let fd=std.os.unix_connect_nonblocking(path) ?? return problem("Open FullBleed and enable CLI and MCP access in Settings → General.")
-    defer std.os.close_quiet(move fd)
-    if !same_user(fd) {return problem("Cannot verify FullBleed socket owner.")}
-    let response=exchange(fd,request) ?? ""
-    if response.is_empty() {return problem("No response from FullBleed.")}
-    response
+    agent_exchange(agent_socket_path(),request)
 }
 
 priv fn print_line(text:str) -> bool needs {std.sys.Stdio} {

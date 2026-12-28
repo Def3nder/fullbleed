@@ -13,7 +13,7 @@ priv fn outline_size(s:Linux,w:f32) -> f32 {
 priv fn panel_width(s:Linux,w:f32) -> f32 {sidebar_size(s,w)+outline_size(s,w)}
 
 priv fn open_note(mut s:Linux,path:str,win:ui.Window) needs {std.sys.Fs,ui.WindowHost} {
-    let key=std.path.normalize(path)
+    let key=tidy_path(path)
     if lookup_file(s,key) is .Some(i) {
         switch_tab(mut s,i)
         s.tool=""

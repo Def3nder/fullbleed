@@ -10,7 +10,7 @@ args = ["--manifest-path", str(manifest), "--locked", "--offline"]
 packages = json.loads(subprocess.check_output(
     ["cargo", "metadata", "--format-version", "1", "--all-features", *args]))["packages"]
 seen = set()
-with output.open("w") as out:
+with output.open("w", encoding="utf-8") as out:
     for pkg in packages:
         if not pkg["source"]:
             continue
@@ -18,7 +18,7 @@ with output.open("w") as out:
         print(pkg["name"], pkg["version"], pkg["license"], pkg["repository"] or "", file=out)
         for path in sorted(root.iterdir()) + sorted(root.glob("fonts/*/OFL.txt")):
             if path.is_file() and path.name.upper().startswith(("LICENSE", "COPYING", "NOTICE", "OFL.")):
-                text = path.read_text(errors="replace")
+                text = path.read_text(encoding="utf-8", errors="replace")
                 if text not in seen:
                     print(text, file=out)
                     seen.add(text)

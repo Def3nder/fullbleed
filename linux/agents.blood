@@ -1,10 +1,9 @@
 namespace fullbleed
 
-// argv[0] may be a symlink, a relative path or just "fullbleed".
-priv fn copy_linux_agent(mut s:Linux,index:u64,win:ui.Window) needs {std.sys.Fs,ui.WindowHost,std.sys.Clock} {
+priv fn copy_linux_agent(mut s:Linux,index:u64,win:ui.Window) needs {std.sys.Fs,DesktopShell,ui.WindowHost,std.sys.Clock} {
     s.copied_until=0
-    let path=std.sys.Fs.read_link("/proc/self/exe") ?? ""
-    if !path.starts_with("/") || !(std.sys.Fs.exists(path) ?? false) {
+    let path=executable_path()
+    if !rooted(path) || !(std.sys.Fs.exists(path) ?? false) {
         s.settings.warning="CLI path unavailable"
         return
     }
@@ -23,16 +22,6 @@ test "Linux MCP copy preserves paths and only grants editing in Read & Edit" {
         if access==2 {assert entry.args.len()==2 && entry.args[1]=="--edit"}
         else {assert entry.args.len()==1}
     }
-}
-
-priv fn agent_socket_path() -> str needs {std.sys.Env} {
-    if std.sys.Env.var("FULLBLEED_SOCKET") is .Some(path) {return path.clone()}
-    let runtime=std.sys.Env.var("XDG_RUNTIME_DIR") ?? ""
-    if runtime.starts_with("/") {return std.path.join(runtime,"fullbleed/agent.sock")}
-    let cache=std.sys.Env.var("XDG_CACHE_HOME") ?? ""
-    if cache.starts_with("/") {return std.path.join(cache,"fullbleed/agent.sock")}
-    let home=std.sys.Env.var("HOME") ?? ""
-    if home.starts_with("/") {std.path.join(home,".cache/fullbleed/agent.sock")} else {""}
 }
 
 priv fn linux_access(mut s:Linux,path:str) needs {std.os.Libc} {

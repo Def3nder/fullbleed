@@ -52,16 +52,6 @@ priv struct LinuxSettings {
 priv fn marked_bg(t:Theme) -> str {if t.dark {"#605048"} else {"#ffde92"}}
 priv fn current_bg(t:Theme) -> str {if t.dark {"#2a232b"} else {"#faf0f2"}}
 
-priv fn config_root(xdg:str,home:str) -> str {
-    if xdg.starts_with("/") {return std.path.join(xdg,"fullbleed")}
-    if home.starts_with("/") {return std.path.join(home,".config/fullbleed")}
-    ""
-}
-
-priv fn settings_directory() -> str needs {std.sys.Env} {
-    config_root(std.sys.Env.var("XDG_CONFIG_HOME") ?? "",std.sys.Env.var("HOME") ?? "")
-}
-
 priv fn initial_mode(p:LinuxPreferences,length:u64) -> str {
     if length==0 || p.initial=="write" {return p.editor.clone()}
     p.initial.clone()
@@ -233,10 +223,7 @@ priv fn settings_action(mut s:Linux,a:Action) -> bool needs {std.sys.Fs} {
     true
 }
 
-test "Linux preferences respect XDG, keep empty drafts editable and bound layout choices" {
-    assert config_root("/xdg","/home/me")=="/xdg/fullbleed"
-    assert config_root("relative","/home/me")=="/home/me/.config/fullbleed"
-    assert config_root("","")==""
+test "Linux preferences keep empty drafts editable and bound layout choices" {
     provide {std.sys.MemFs} {
         let dir="/config/fullbleed"
         let p=LinuxPreferences {editor:"visual",theme:"Night",ratio:99,scroll_speed:175,trackpad_speed:65,reverse:true,vertical:true,sync:true,numbers:false,wrap:false}

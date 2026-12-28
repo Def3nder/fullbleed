@@ -4,18 +4,19 @@ import gzip
 import json
 import math
 import re
+import sys
 from pathlib import Path
 from xml.sax.saxutils import escape
 
 catalog = Path('icons/languages.json')
-icons = json.loads(catalog.read_text()) if catalog.exists() else {}
+icons = json.loads(catalog.read_text(encoding='utf-8')) if catalog.exists() else {}
 unique = {}
 aliases = {key: unique.setdefault(svg, len(unique)) for key, svg in icons.items()}
 columns = max(1, math.ceil(math.sqrt(len(unique))))
 size = columns * 16
 art = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{size}" height="{size}">']
 if icons:
-    license_text = Path('icons/LICENSE-Material.txt').read_text()
+    license_text = Path('icons/LICENSE-Material.txt').read_text(encoding='utf-8')
     art.append(f'<metadata>{escape(license_text)}</metadata>')
 for svg, i in unique.items():
     x, y = i % columns * 16, i // columns * 16
@@ -25,7 +26,10 @@ for svg, i in unique.items():
         svg = svg.replace(f'url(#{name})', f'url(#badge{i}-{name})')
     art.append(svg.replace('<svg ', f'<svg x="{x}" y="{y}" width="16" height="16" ', 1))
 art.append('</svg>')
-data = gzip.compress(''.join(art).encode(), mtime=0)
+data = ''.join(art).encode()
+# Direct2D reads plain SVG only. GdkPixbuf accepts the smaller SVGZ.
+if '--plain' not in sys.argv:
+    data = gzip.compress(data, mtime=0)
 print('namespace fullbleed')
 print('priv fn badge_data() -> str {"' + base64.b64encode(data).decode() + '"}')
 print('priv fn badge_keys() -> str {' + json.dumps(json.dumps(aliases, separators=(',', ':'))) + '}')

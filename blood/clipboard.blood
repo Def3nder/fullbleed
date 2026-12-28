@@ -14,7 +14,8 @@ priv fn remote_source(src:str) -> bool {
 
 // Absolute file URIs also work after an untitled document is saved elsewhere.
 priv fn location_uri(path:str) -> str {
-    let uri="file://"
+    // A drive needs the empty authority's slash: file:///C%3A/note.md.
+    let uri=if path.starts_with("/") {"file://"} else {"file:///"}
     let digits="0123456789ABCDEF"
     for i in 0..path.len() {
         let b=path.byte(i)
@@ -50,11 +51,11 @@ priv fn write_new_file(path:str,bytes:[u8]) -> bool needs {std.sys.Fs} {
 priv fn save_pasted_image(document:str,home:str,bytes:[u8],ext:str) -> Option<str> needs {std.sys.Fs} {
     if bytes.len()==0 || bytes.len()>image_bytes {return .None}
     let dir=if document.is_empty() {
-        if !home.starts_with("/") {return .None}
+        if !rooted(home) {return .None}
         let folder=std.path.join(home,"Pictures/FullBleed")
         std.sys.Fs.make_dir_all(folder) ?? return .None
         move folder
-    } else {std.path.parent(document) ?? return .None}
+    } else {folder_of(document) ?? return .None}
     let (_,nonce)=std.sys.Fs.temp_seed("fullbleed")
     let name="pasted-$nonce.$ext"
     let path=std.path.join(dir,name)

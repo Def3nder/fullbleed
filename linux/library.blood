@@ -26,7 +26,7 @@ priv fn store_library(mut s:Linux) needs {std.sys.Fs} {
 }
 
 priv fn record_note(mut s:Linux) needs {std.sys.Fs} {
-    if s.d.fresh || !s.d.path.starts_with("/") {return}
+    if s.d.fresh || !rooted(s.d.path) {return}
     let _=forget_path(mut s.library.recent,s.d.path)
     let next:Vec<str> =[s.d.path.clone()]
     for path in s.library.recent {
@@ -84,14 +84,14 @@ priv fn rebuild_library(mut s:Linux) needs {std.sys.Fs} {
 }
 
 priv fn expand_path(s:Linux,path:str) -> str {
-    if path.starts_with("~/") && !s.home.is_empty() {return std.path.join(s.home,path[2..path.len()].clone())}
-    if path.starts_with("/") {return path.clone()}
-    std.path.join(s.cwd,path)
+    if slashes(path).starts_with("~/") && !s.home.is_empty() {return std.path.join(s.home,slashes(path)[2..path.len()].clone())}
+    if rooted(path) {return slashes(path)}
+    std.path.join(s.cwd,slashes(path))
 }
 
 priv fn add_location(mut s:Linux,path:str) needs {std.sys.Fs} {
     if path.is_empty() {return}
-    let root=std.path.normalize(expand_path(s,path))
+    let root=tidy_path(expand_path(s,path))
     let _=std.sys.Fs.list(root) ?? {s.d.status="Could not read folder";return}
     let _=change_locations(mut s.library.locations,"pinFolder",root)
     s.sidebar=true
@@ -102,22 +102,6 @@ priv fn add_location(mut s:Linux,path:str) needs {std.sys.Fs} {
     store_library(mut s)
 }
 
-// FileManager1 expects an array of URIs in GVariant syntax. Encode every
-// non-path byte, including quotes, before passing it as a single argument.
-priv fn reveal_location(path:str) -> bool needs {std.sys.Process} {
-    if !path.starts_with("/") {return false}
-    let cmd=std.sys.command("gdbus")
-    for arg in ["call","--session","--timeout","2","--dest","org.freedesktop.FileManager1",
-        "--object-path","/org/freedesktop/FileManager1","--method","org.freedesktop.FileManager1.ShowItems",
-        "['${location_uri(path)}']",""] {std.sys.arg(mut cmd,arg)}
-    if (try std.sys.Process.run_status(cmd)) is .Ok(result) {
-        if result.status is .Code {code:0} {return true}
-    }
-    // Never execute an unknown file. Desktops without ShowItems can still
-    // open the enclosing directory through their default file manager.
-    desktop_open(location_uri(std.path.parent(path) ?? return false))
-}
-
 test "ShowItems handles arbitrary UTF-8 names as a single local file URI" {
     let path="/tmp/It's 100% #1/筆?.md"
     assert location_uri(path)=="file:///tmp/It%27s%20100%25%20%231/%E7%AD%86%3F.md"
@@ -125,7 +109,7 @@ test "ShowItems handles arbitrary UTF-8 names as a single local file URI" {
     assert paths.len()==1 && paths[0]==path
 }
 
-priv fn library_action(mut s:Linux,a:Action,win:ui.Window) -> bool needs {std.sys.Fs,std.sys.Process,ui.WindowHost} {
+priv fn library_action(mut s:Linux,a:Action,win:ui.Window) -> bool needs {std.sys.Fs,std.sys.Process,DesktopShell,ui.WindowHost} {
     if s.popup.kind=="folder" {
         if a.op=="revealFile" {
             if !reveal_location(s.popup.path) {s.d.status="Could not open file manager"}
@@ -244,7 +228,7 @@ priv fn style_panel(mut v:ui.View<Action>,s:Linux,t:Theme,side:f32,w:f32,h:f32) 
                 if !context {render_folder_options(mut v,s.popup,t)}
                 else {
                     if directory {location_choice(mut v,t,"customizeFolder","paintpalette.fill","Color and Icon…",7.0,width)}
-                    location_choice(mut v,t,"revealFile","folder","Show in File Manager",if directory {39.0} else {7.0},width)
+                    location_choice(mut v,t,"revealFile","folder",reveal_title,if directory {39.0} else {7.0},width)
                     if directory && s.popup.root {
                         fill(mut v,"rule",12.0,75.0,width-24.0,1.0,t.line,0.0)
                         location_choice(mut v,t,"folderChoice","xmark","Remove from Sidebar",79.0,width)

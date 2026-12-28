@@ -1,63 +1,9 @@
 namespace fullbleed
 
-// Invoke the desktop picker directly. A missing helper offers the inline
-// path field. An explicit cancellation always leaves the draft alone.
-priv fn picked_path(output:str) -> str {
-    let end=output.len()
-    if output.ends_with("\n") {end-=1}
-    let path=output[0..end]
-    if !path.starts_with("/") || path.contains("\0") {return ""}
-    path.clone()
-}
-
-priv fn desktop_path(action:str,start:str) -> Option<str> needs {std.sys.Env,std.sys.Process} {
-    let desktop=std.sys.Env.var("XDG_CURRENT_DESKTOP") ?? ""
-    let picker=std.sys.Env.var("FULLBLEED_FILE_DIALOG") ?? ""
-    if picker=="path" {return .None}
-    let kde=desktop.contains("KDE")
-    let save=action=="saveAs" || action=="export" || action=="print"
-    let folder=action=="folder"
-    let title=if action=="export" {"Export HTML"} else if action=="print" {"Save as PDF"}
-        else if save {"Save Markdown As"} else if folder {"Open Folder"} else {"Open Markdown"}
-    let kind=if action=="export" {"HTML"} else if action=="print" {"PDF"} else {"Markdown"}
-    let pattern=if action=="export" {"*.html *.htm"} else if action=="print" {"*.pdf"} else {"*.md *.markdown *.mdown *.mkd *.txt"}
-    let initial=if save {start.clone()} else {
-        let dir=std.path.parent(start) ?? "/"
-        if dir=="/" {dir.clone()} else {"$dir/"}
-    }
-    for use_kde in [kde,!kde] {
-        let cmd=std.sys.command(if use_kde {"kdialog"} else {"zenity"})
-        if use_kde {
-            std.sys.arg(mut cmd,"--title")
-            std.sys.arg(mut cmd,title)
-            std.sys.arg(mut cmd,if folder {"--getexistingdirectory"} else if save {"--getsavefilename"} else {"--getopenfilename"})
-            std.sys.arg(mut cmd,initial)
-            if !folder {std.sys.arg(mut cmd,"$kind ($pattern);;All files (*)")}
-        } else {
-            std.sys.arg(mut cmd,"--file-selection")
-            std.sys.arg(mut cmd,"--title=$title")
-            std.sys.arg(mut cmd,"--filename=$initial")
-            if folder {std.sys.arg(mut cmd,"--directory")}
-            else {
-                if save {
-                    std.sys.arg(mut cmd,"--save")
-                    std.sys.arg(mut cmd,"--confirm-overwrite")
-                }
-                std.sys.arg(mut cmd,"--file-filter=$kind | $pattern")
-                std.sys.arg(mut cmd,"--file-filter=All files | *")
-            }
-        }
-        let result=std.sys.Process.run_status(cmd) ?? continue
-        if result.status is .Code {code:0} {return .Some(picked_path(result.stdout))}
-        if result.status is .Code {code:1} {return .Some("")}
-    }
-    .None
-}
-
-priv fn request_path(mut s:Linux,action:str) -> str needs {std.sys.Env,std.sys.Process} {
+priv fn request_path(mut s:Linux,action:str) -> str needs {std.sys.Env,std.sys.Process,DesktopShell} {
     if desktop_path(action,s.d.path) is .Some(path) {return move path}
     s.tool=action.clone()
-    s.query=if action=="folder" {std.path.parent(s.d.path) ?? s.cwd.clone()} else if action=="saveAs" {s.d.path.clone()} else {""}
+    s.query=if action=="folder" {folder_of(s.d.path) ?? s.cwd.clone()} else if action=="saveAs" {s.d.path.clone()} else {""}
     ""
 }
 
@@ -77,13 +23,13 @@ priv fn write_copy(mut d:Draft,path:str,confirmed:bool) -> bool needs {std.sys.F
     true
 }
 
-priv fn save_document(mut s:Linux,win:ui.Window,choose:bool) -> bool needs {std.sys.Fs,std.sys.Process,std.sys.Env,ui.WindowHost} {
+priv fn save_document(mut s:Linux,win:ui.Window,choose:bool) -> bool needs {std.sys.Fs,std.sys.Process,DesktopShell,std.sys.Env,ui.WindowHost} {
     let inline_path=s.tool=="saveAs"
     let fresh=s.d.fresh
     if choose || s.d.untitled || inline_path {
         let path=if inline_path {expand_path(s,s.query)} else {request_path(mut s,"saveAs")}
         if path.is_empty() {return false}
-        path=std.path.normalize(path)
+        path=tidy_path(path)
         if other_tab_open(s,path) {s.d.status="Already open in another tab";return false}
         if !write_copy(mut s.d,path,!inline_path) {return false}
         s.tool=""
@@ -92,11 +38,6 @@ priv fn save_document(mut s:Linux,win:ui.Window,choose:bool) -> bool needs {std.
     } else if !save_draft(mut s.d) {return false}
     if choose || fresh || inline_path {record_note(mut s);rebuild_library(mut s)}
     true
-}
-
-test "Linux file dialogs preserve spaces and Unicode and reject nonlocal output" {
-    assert picked_path("/tmp/ Andréa's $ file.md \n")=="/tmp/ Andréa's $ file.md "
-    assert picked_path("relative.md\n")=="" && picked_path("")==""
 }
 
 test "Linux Save As keeps history, original file and overwrite protection" {

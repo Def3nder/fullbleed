@@ -124,7 +124,7 @@ priv fn queue(mut s:Linux,move a:Action,move cmds:ui.Cmds<Action>) -> ui.Cmds<Ac
     move cmds
 }
 
-priv fn dispatch(mut s:Linux,a:Action,win:ui.Window) -> bool needs {DesktopInput,ui.WindowHost,std.sys.Fs,std.sys.Env,std.sys.Process,PictureHost,PrintDialog,std.sys.Clock} {
+priv fn dispatch(mut s:Linux,a:Action,win:ui.Window) -> bool needs {DesktopInput,ui.WindowHost,std.sys.Fs,std.sys.Env,std.sys.Process,DesktopShell,PictureHost,PrintDialog,std.sys.Clock} {
     if a.op!="agent" && a.op!="scrollUp" && a.op!="scrollDown" && a.op!="scrollRight" && a.op!="scrollLeft" {
         s.scroll.wheel_rows=0.0
         s.scroll.wheel_cols=0.0
@@ -275,7 +275,7 @@ priv fn dispatch(mut s:Linux,a:Action,win:ui.Window) -> bool needs {DesktopInput
     true
 }
 
-priv fn run_linux(move d:Draft,paths:Vec<str>) -> u8 needs {std.sys.Fs,ui.WindowHost,std.sys.Stdio,std.sys.Env,SyntaxHost,std.sys.FsSys,PictureHost,PrintDialog,std.sys.Process,std.sys.Clock,std.os.Libc,DesktopInput,DesktopAccess,DesktopTheme} {
+priv fn run_linux(move d:Draft,paths:Vec<str>) -> u8 needs {std.sys.Fs,ui.WindowHost,std.sys.Stdio,std.sys.Env,SyntaxHost,std.sys.FsSys,PictureHost,PrintDialog,std.sys.Process,DesktopShell,std.sys.Clock,std.os.Libc,DesktopInput,DesktopAccess,DesktopTheme} {
     let launches=AgentListener {}
     let incoming=AgentChannel {}
     let endpoint=if paths.len()==1 && paths[0].starts_with("fullbleed:") {""} else {desktop_endpoint()}
@@ -289,14 +289,13 @@ priv fn run_linux(move d:Draft,paths:Vec<str>) -> u8 needs {std.sys.Fs,ui.Window
     let palette=std.json.decode<Theme>(linux_theme()) ?? return 1
     // pkg/ui derives the Wayland application ID from the initial title.
     let win=ui.Window.open(1260.0,830.0,"FullBleed",.Dark,.Standard {min_w_pt:540.0,min_h_pt:300.0})
-    if !win.is_open() {std.sys.Stdio.eprintln("FullBleed could not open a window. Check the display and Vulkan driver.");return 2}
+    if !win.is_open() {std.sys.Stdio.eprintln("FullBleed could not open a window. $window_help");return 2}
     defer win.close()
-    let _=win.font(ui.FACE_USER,"Inter",ui.FACE_REGULAR)
-    if !win.font(ui.FACE_USER+1u8,"Inter",ui.FACE_BOLD) {let _=win.font(ui.FACE_USER+1u8,"DejaVu Sans",ui.FACE_BOLD)}
-    let cwd=std.sys.cwd() ?? ""
-    let home=std.sys.Env.var("HOME") ?? ""
+    load_fonts(mut win)
+    let cwd=slashes(std.sys.cwd() ?? "")
+    let home=home_folder()
     let s=Linux {d:move d,palette:move palette,cwd,home}
-    if !s.d.path.starts_with("/") {s.d.path=std.path.join(s.cwd,s.d.path)}
+    if !rooted(s.d.path) {s.d.path=std.path.join(s.cwd,s.d.path)}
     init_settings(mut s)
     // pkg/ui probes window positioning after any fallback to X11.
     s.settings.wayland=!win.has_cap(ui.CAP_PANEL_ORIGIN)
@@ -336,11 +335,11 @@ priv fn run_linux(move d:Draft,paths:Vec<str>) -> u8 needs {std.sys.Fs,ui.Window
         tab_title(s,win)
     }
     s.tabs.switched=false
-    let measured=win.measure_text("M",14.0,ui.FACE_REGULAR,"monospace")
+    let measured=win.measure_text("M",14.0,ui.FACE_REGULAR,mono_family)
     if measured>0.0 {s.cell=measured}
     // Keep the same cell advance for bold headings and the caret.
-    let bold=win.measure_text("M",14.0,ui.FACE_BOLD,"DejaVu Sans Mono")
-    if bold==s.cell && win.font(ui.FACE_USER+2u8,"DejaVu Sans Mono",ui.FACE_BOLD) {
+    let bold=win.measure_text("M",14.0,ui.FACE_BOLD,bold_mono_family)
+    if bold==s.cell && win.font(ui.FACE_USER+2u8,bold_mono_family,ui.FACE_BOLD) {
         s.bold_mono=ui.FACE_USER+2u8
     }
     let pane=ui.Window.headless(.Dark)
@@ -349,6 +348,7 @@ priv fn run_linux(move d:Draft,paths:Vec<str>) -> u8 needs {std.sys.Fs,ui.Window
     let preferences=ui.Window.headless(.Dark)
     defer {if preferences.is_open() {preferences.close()}}
     let pref_scene=ui.Scene.new<Action>(940.0,690.0)
+    let dark_caption=true
     let focus=true
     let events:Vec<ui.engine.HostEvent> =Vec.filled(48,ui.engine.HostEvent {kind:0,mods:0,a:0,b:0,t_ns:0})
     loop {
@@ -357,6 +357,12 @@ priv fn run_linux(move d:Draft,paths:Vec<str>) -> u8 needs {std.sys.Fs,ui.Window
         if s.frame.state!=frame.state {scene.invalidate()}
         s.frame=frame
         vp.h-=s.frame.height
+        if dark_caption!=s.palette.dark {
+            dark_caption=s.palette.dark
+            tint_caption(mut win,dark_caption)
+            if pane.is_open() {tint_caption(mut pane,dark_caption)}
+            if preferences.is_open() {tint_caption(mut preferences,dark_caption)}
+        }
         let changes=std.mem.take(mut s.settings.pending)
         for a in changes {
             if !s.settings.open {break}
@@ -527,7 +533,7 @@ priv fn run_linux(move d:Draft,paths:Vec<str>) -> u8 needs {std.sys.Fs,ui.Window
 }
 
 pub fn main() -> u8 {
-    provide {std.sys.Host,ui.WindowHost,SyntaxHost,std.sys.FsSys,PictureHost,PrintDialog,DesktopInput,DesktopAccess,DesktopTheme,std.os.Libc} {
+    provide {std.sys.Host,DesktopShell,ui.WindowHost,SyntaxHost,std.sys.FsSys,PictureHost,PrintDialog,DesktopInput,DesktopAccess,DesktopTheme,std.os.Libc} {
         let args=std.os.args()
         if args.len()==1 && args[0].starts_with("fullbleed:") {
             let empty=draft("Untitled.md","",true)
@@ -543,7 +549,8 @@ pub fn main() -> u8 {
                 return cli_commands(args)
             }
         }
-        let path=if args.is_empty() {"Untitled.md"} else {args[0].clone()}
+        if hand_off_launch() {return 0}
+        let path=if args.is_empty() {"Untitled.md"} else {slashes(args[0])}
         let d=if args.is_empty() {draft(path,"",true)} else {load_draft(path) ?? {
             std.sys.Stdio.eprintln("Cannot open $path. Expected a regular UTF-8 file up to 4 MiB.")
             return 1

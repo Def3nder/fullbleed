@@ -1,0 +1,116 @@
+namespace fullbleed
+
+// Win32 desktop services. linux/platform.blood supplies the same functions
+// for Linux. The C side never decides what a document may open or save.
+priv extern service DesktopShell {
+    fn location(kind:u64,mut out:[u8]) -> u64 = "fb_desktop_location"
+    fn dialog(kind:u64,start:[u8],mut out:[u8]) -> u64 = "fb_desktop_dialog"
+    fn open(url:[u8]) -> u64 = "fb_desktop_open"
+    fn reveal(path:[u8]) -> u64 = "fb_desktop_reveal"
+    fn register(settings:u64) -> u64 = "fb_desktop_register"
+    fn relaunch() -> u64 = "fb_desktop_relaunch"
+}
+
+priv const pdf_help:str="Check that Microsoft Edge is installed."
+priv const print_help:str="Printing is unavailable"
+priv const reveal_title:str="Show in Explorer"
+priv const window_help:str="Check the display and its Direct3D 12 driver."
+priv const mono_family:str="Cascadia Mono"
+priv const bold_mono_family:str="Cascadia Mono"
+
+priv fn shell_location(kind:u64) -> str needs {DesktopShell} {
+    let buf:Vec<u8> =Vec.filled(32768,0)
+    let n=DesktopShell.location(kind,mut buf)
+    std.text.from_utf8_slice(buf[0..n]) ?? ""
+}
+
+// MCP clients need the console build. It sits next to FullBleed.exe.
+priv fn executable_path() -> str needs {DesktopShell} {shell_location(0)}
+
+priv fn temp_folder() -> str needs {DesktopShell} {
+    let dir=shell_location(1)
+    if dir.len()>3 && dir.ends_with("/") {dir[0..dir.len()-1].clone()} else {move dir}
+}
+
+priv fn home_folder() -> str needs {std.sys.Env} {slashes(std.sys.Env.var("USERPROFILE") ?? "")}
+
+priv fn settings_directory() -> str needs {std.sys.Env} {
+    if std.sys.Env.var("FULLBLEED_CONFIG") is .Some(dir) {return slashes(dir)}
+    let base=slashes(std.sys.Env.var("APPDATA") ?? "")
+    if rooted(base) {std.path.join(base,"FullBleed")} else {""}
+}
+
+// Names only. The transport adds the account and checks who answers. Each
+// settings profile has its own window and its own agent.
+priv fn pipe_label(purpose:str,dir:str) -> str {"fullbleed-$purpose-${ui.key(path_key(dir)).bits}"}
+
+priv fn desktop_endpoint() -> str needs {std.sys.Env} {pipe_label("open",settings_directory())}
+
+priv fn agent_socket_path() -> str needs {std.sys.Env} {
+    std.sys.Env.var("FULLBLEED_SOCKET") ?? pipe_label("agent",settings_directory())
+}
+
+// The sending process lends its foreground rights through the transport.
+priv fn launch_token() -> str {""}
+
+priv fn hand_off_launch() -> bool needs {DesktopShell} {DesktopShell.relaunch()!=0}
+
+priv fn desktop_path(action:str,start:str) -> Option<str> needs {std.sys.Env,DesktopShell} {
+    if (std.sys.Env.var("FULLBLEED_FILE_DIALOG") ?? "")=="path" {return .None}
+    let kind:u64=if action=="folder" {1} else if action=="saveAs" {2} else if action=="export" {3} else if action=="print" {4} else {0}
+    let buf:Vec<u8> =Vec.filled(131072,0)
+    let n=DesktopShell.dialog(kind,start,mut buf)
+    if n>buf.len() {return .None}
+    .Some(std.text.from_utf8_slice(buf[0..n]) ?? "")
+}
+
+priv fn desktop_open(url:str) -> bool needs {DesktopShell} {DesktopShell.open(url)!=0}
+
+priv fn reveal_location(path:str) -> bool needs {DesktopShell} {
+    rooted(path) && DesktopShell.reveal(path)!=0
+}
+
+priv fn use_as_default() -> str needs {DesktopShell} {
+    if DesktopShell.register(1)!=0 {"Choose FullBleed for .md in Windows Settings"}
+    else {"Could not register FullBleed"}
+}
+
+priv fn load_fonts(mut win:ui.Window) needs {ui.WindowHost} {
+    for (slot,weight) in [(ui.FACE_USER,ui.FACE_REGULAR),(ui.FACE_USER+1u8,ui.FACE_BOLD)] {
+        if !win.font(slot,"Segoe UI Variable Text",weight) {let _=win.font(slot,"Segoe UI",weight)}
+    }
+}
+
+priv fn tint_caption(mut win:ui.Window,dark:bool) needs {ui.WindowHost} {let _=win.set_theme(if dark {.Dark} else {.Light})}
+
+// Edge prints the escaped, script-free export in a throwaway profile. It
+// never sees the person's own profile, extensions or open windows.
+priv fn linux_pdf(html:str) -> Option<Vec<u8>> needs {std.sys.Process,std.sys.Fs,DesktopShell} {
+    let browser=shell_location(2)
+    if browser.is_empty() || html.is_empty() {return .None}
+    let (pid,nonce)=std.sys.Fs.temp_seed("fullbleed")
+    let dir="${temp_folder()}/fullbleed-pdf-$pid-$nonce"
+    std.sys.Fs.make_dir_all("$dir/profile") ?? return .None
+    let page="$dir/page.html"
+    let target="$dir/page.pdf"
+    let pdf:Option<Vec<u8>> =.None
+    if export_write(page,html,false) {
+        let cmd=std.sys.command(browser)
+        cmd.timeout_ns=60000000000
+        for arg in ["--headless","--disable-gpu","--disable-extensions","--disable-background-networking","--disable-sync",
+            "--no-first-run","--no-default-browser-check","--no-pdf-header-footer","--user-data-dir=$dir/profile",
+            "--print-to-pdf=$target",location_uri(page)] {std.sys.arg(mut cmd,arg)}
+        let _=try std.sys.run_bytes(cmd,65536)
+        if (try std.sys.Fs.read_regular_bounded_nofollow(target,67108864)) is .Ok(data) {pdf=.Some(data.into_vec())}
+    }
+    let _=try std.sys.Fs.remove_tree(dir)
+    let bytes=pdf ?? return .None
+    if bytes.len()<5 || bytes[0]!=37 || bytes[1]!=80 || bytes[2]!=68 || bytes[3]!=70 {return .None}
+    .Some(move bytes)
+}
+
+test "Windows settings profiles have separate pipes regardless of path spelling" {
+    let name=pipe_label("agent","C:\\Users\\Me\\AppData\\Roaming\\FullBleed")
+    assert name==pipe_label("agent","c:/users/me/appdata/roaming/fullbleed")
+    assert name!=pipe_label("agent","C:/other") && name!=pipe_label("open","c:/users/me/appdata/roaming/fullbleed")
+}
