@@ -95,8 +95,10 @@ priv fn linux_pdf(html:str) -> Option<Vec<u8>> needs {std.sys.Process,std.sys.Fs
     std.sys.Fs.make_dir_all("$dir/profile") ?? return .None
     let page="$dir/page.html"
     let target="$dir/page.pdf"
+    // Edge would otherwise lay out every document for US Letter.
+    let sized=html.replace("@page{margin:","@page{size:${shell_location(3)};margin:")
     let pdf:Option<Vec<u8>> =.None
-    if export_write(page,html,false) {
+    if export_write(page,sized,false) {
         let cmd=std.sys.command(browser)
         cmd.timeout_ns=60000000000
         for arg in ["--headless","--disable-gpu","--disable-extensions","--disable-background-networking","--disable-sync",

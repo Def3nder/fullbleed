@@ -307,8 +307,8 @@ static bool browser_path(wchar_t *path) {
     return false;
 }
 
-// 0 is the command-line path, 1 the temporary folder and 2 a browser that
-// can turn a local page into a PDF.
+// 0 is the command-line path, 1 the temporary folder, 2 a browser that can
+// turn a local page into a PDF and 3 the paper size of this region.
 uint64_t fb_desktop_location(uint64_t kind, uint8_t *out, uint64_t cap) {
     wchar_t *path = malloc(PATH_MAX_W * sizeof *path);
     if (!path) return 0;
@@ -316,6 +316,12 @@ uint64_t fb_desktop_location(uint64_t kind, uint8_t *out, uint64_t cap) {
     if (kind == 0 && (ok = module_path(path))) sibling(path, L".com");
     if (kind == 1) { DWORD n = GetTempPathW(PATH_MAX_W, path); ok = n && n < PATH_MAX_W; }
     if (kind == 2) ok = browser_path(path);
+    if (kind == 3) {
+        DWORD paper = 0;
+        GetLocaleInfoEx(LOCALE_NAME_USER_DEFAULT, LOCALE_IPAPERSIZE | LOCALE_RETURN_NUMBER, (wchar_t *)&paper, sizeof paper / sizeof *path);
+        wcscpy(path, paper == 1 ? L"letter" : paper == 5 ? L"legal" : paper == 8 ? L"A3" : L"A4");
+        ok = true;
+    }
     uint64_t n = ok ? narrow(path, out, cap, true) : 0;
     free(path);
     return n;

@@ -23,7 +23,7 @@ The [Linux guide](../linux/README.md) describes the shared interface and its sho
 - Settings, themes and Locations are in `%APPDATA%\FullBleed`. Set `FULLBLEED_CONFIG` to use another folder.
 - `FullBleed.exe` is the app and `fullbleed.com` is the same program for terminals and MCP clients. Typing `fullbleed` in a terminal finds the second one. `fullbleed open notes.md` returns at once and uses the running window.
 - CLI and MCP requests use a named pipe that only your account can open. It rejects network clients, and the CLI checks who serves the pipe before it sends anything. Access is off until you enable it in Settings.
-- PDF export uses Microsoft Edge (or Chrome) in the background with a temporary profile. Printing uses the standard Windows dialog.
+- PDF export uses Microsoft Edge (or Chrome) in the background with a temporary profile. Printing opens the Windows print dialog with a preview, page ranges and your printer's options. If that dialog is unavailable, FullBleed uses the classic one. PDFs use the paper size of your Windows region.
 - Image paths can use `/` or `\`. Images and links on network shares (`\\server\…`) are not loaded from a document, because Windows could send your sign-in to that server. Use a mapped drive instead.
 - WebP images need the WebP codec. Windows 11 includes it, and Windows 10 offers it in the Microsoft Store as WebP Image Extensions.
 
@@ -60,5 +60,5 @@ python windows/build.py package    # portable ZIP in .build/distribution
 - [pictures.cpp](pictures.cpp) decodes images with WIC, loads remote ones with WinHTTP and draws diagrams and equations with Direct2D and DirectWrite.
 - [access.cpp](access.cpp) is the UI Automation text provider. [access.blood](access.blood) tells it where the text is, and [access_test.cs](access_test.cs) checks it with a real client.
 - [pipe.c](pipe.c) carries CLI, MCP and single-window requests.
-- [print.cpp](print.cpp) renders the exported PDF to a printer.
+- [print.cpp](print.cpp) draws the exported PDF for the print preview and the printer.
 - [native_test.c](native_test.c) tests these on a private window station with its own clipboard.

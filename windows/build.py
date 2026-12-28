@@ -101,7 +101,7 @@ def packages():
     put(out/'staged',stamp)
 
 LIBS = ('cabinet comctl32 comdlg32 shell32 shlwapi shcore ole32 oleaut32 advapi32 user32 gdi32 '
-    'windowscodecs d2d1 dwrite winhttp runtimeobject uiautomationcore uuid').split()
+    'windowscodecs d2d1 dwrite winhttp runtimeobject uiautomationcore d3d11 dxgi dxguid uuid').split()
 
 # Linux supplies the desktop interface. These modules have Win32 versions.
 shared = re.search(r'LINUX_SHARED := ((?:.*\\\n)*.*)',text(root/'Makefile'))[1].replace('\\','').split()
