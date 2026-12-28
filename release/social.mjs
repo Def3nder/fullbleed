@@ -10,8 +10,8 @@ try {
   await page.evaluate(() => {
     const hero = document.querySelector('.hero')
     hero.prepend(document.querySelector('header .brand'))
-    hero.querySelector('.intro p').innerHTML = 'A <mark>native editor for Mac</mark>.'
-    hero.querySelector('.actions').remove()
+    hero.querySelector('.intro p').innerHTML = 'A <mark>native editor for Mac and Linux</mark>.'
+    hero.querySelector('.downloads').remove()
     document.body.replaceChildren(hero)
   })
   await page.addStyleTag({ content: `

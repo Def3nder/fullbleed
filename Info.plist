@@ -7,10 +7,7 @@
 <key>CFBundleIconName</key><string>FullBleed</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleShortVersionString</key><string>0.5.0</string>
-<key>CFBundleVersion</key><string>15</string>
-<key>FullBleedPrerelease</key><string>beta.5</string>
-<key>CFBundleDisplayName</key><string>FullBleed Beta</string>
-<key>CFBundleGetInfoString</key><string>FullBleed 0.5.0 Beta 5 (15)</string>
+<key>CFBundleVersion</key><string>16</string>
 <key>LSMinimumSystemVersion</key><string>15.0</string>
 <key>CFBundleURLTypes</key><array><dict>
 <key>CFBundleURLName</key><string>app.fullbleed.theme</string>

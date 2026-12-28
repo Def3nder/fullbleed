@@ -52,6 +52,23 @@ for arch in arm64 x86_64; do
       curl --fail --silent --show-error --location --retry 3 "$latest" | cmp "$dmg" -
     fi
   )
+  for ext in deb tar.gz; do
+    package="FullBleed-$version-linux-$arch.$ext"
+    url="$releases/download/v$version/$package"
+    if [[ $(grep -Fc "href=\"$url\"" site/index.html) != 1 ]]; then
+      echo "Expected one homepage link to $url" >&2
+      exit 1
+    fi
+    cp "site/downloads/$package.sha256" "$stage/downloads/"
+    if [[ ${1:-} == --check-live ]]; then
+      (
+        cd "$stage/downloads"
+        curl --fail --silent --show-error --location --retry 3 "$url" -o "$package"
+        shasum -a 256 -c "$package.sha256"
+        rm "$package"
+      )
+    fi
+  done
 done
 rm -rf .build/site
 mv "$stage" .build/site

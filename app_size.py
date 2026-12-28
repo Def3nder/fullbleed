@@ -21,5 +21,10 @@ if len(sys.argv) > 2:
     html, labels = re.subn(r'(?<=<span data-version>)v[\d.]+(?=</span>)', 'v' + version, html)
     if labels != 2:
         raise SystemExit('Expected two homepage version labels')
+    html, links = re.subn(r'/releases/download/v[\d.]+/FullBleed-[\d.]+-linux-',
+                          f'/releases/download/v{version}/FullBleed-{version}-linux-', html)
+    if links != 4:
+        raise SystemExit('Expected four Linux download links')
+    html = re.sub(r'/blob/v[\d.]+/linux/README.md', f'/blob/v{version}/linux/README.md', html)
 print(f'{app} {size:,} bytes ({label})')
 page.write_text(html)

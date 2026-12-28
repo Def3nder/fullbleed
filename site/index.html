@@ -3,24 +3,24 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>FullBleed · Native Markdown for Mac</title>
-<meta name="description" content="Write Markdown on your Mac in Source, Split, Preview or Visual. Keep your files local, from the first note to the final draft.">
+<title>FullBleed · Native Markdown for Mac and Linux</title>
+<meta name="description" content="Write Markdown on Mac and Linux in Source, Split, Preview or Visual. Keep your files local, from the first note to the final draft.">
 <link rel="canonical" href="https://fullbleed.app/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="FullBleed">
 <meta property="og:url" content="https://fullbleed.app/">
 <meta property="og:title" content="FullBleed · Bloody good Markdown.">
-<meta property="og:description" content="A native Markdown editor for Mac. Write in plain text, edit visually, or preview changes side by side. Your files stay on your Mac.">
+<meta property="og:description" content="A native Markdown editor for Mac and Linux. Write in plain text, edit visually, or preview changes side by side. Your files stay local.">
 <meta property="og:image" content="https://fullbleed.app/assets/fullbleed.png">
 <meta property="og:image:type" content="image/png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="FullBleed. Bloody good Markdown. A native editor for Mac. A red stack of pages bears a fountain pen nib.">
+<meta property="og:image:alt" content="FullBleed. Bloody good Markdown. A native editor for Mac and Linux. A red stack of pages bears a fountain pen nib.">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="FullBleed · Bloody good Markdown.">
-<meta name="twitter:description" content="A native Markdown editor for Mac. Write in plain text, edit visually, or preview changes side by side. Your files stay on your Mac.">
+<meta name="twitter:description" content="A native Markdown editor for Mac and Linux. Write in plain text, edit visually, or preview changes side by side. Your files stay local.">
 <meta name="twitter:image" content="https://fullbleed.app/assets/fullbleed.png">
-<meta name="twitter:image:alt" content="FullBleed. Bloody good Markdown. A native editor for Mac. A red stack of pages bears a fountain pen nib.">
+<meta name="twitter:image:alt" content="FullBleed. Bloody good Markdown. A native editor for Mac and Linux. A red stack of pages bears a fountain pen nib.">
 <meta name="theme-color" content="#0e0d0e">
 <link rel="icon" href="assets/app.png">
 <link rel="preload" href="fonts/AtlasSans-Variable.ttf" as="font" type="font/ttf" crossorigin>
@@ -75,13 +75,14 @@
   <section class="hero wrap">
     <div class="intro">
       <h1>Bloody good <em>Markdown.</em></h1>
-      <p>A <mark>native editor for Mac</mark>.<br>Write in plain text, edit visually, or see your changes side by side.</p>
+      <p>A <mark>native editor for Mac and Linux</mark>.<br>Write in plain text, edit visually, or see your changes side by side.</p>
       <div class="downloads">
         <div class="actions">
           <a class="download" href="https://github.com/afomera/fullbleed/releases/latest/download/FullBleed-arm64.dmg" aria-label="Download FullBleed for Apple silicon">Apple silicon <span aria-hidden="true">↓</span></a>
-          <a class="download intel" href="https://github.com/afomera/fullbleed/releases/latest/download/FullBleed-x86_64.dmg" aria-label="Download FullBleed for Intel Mac">Intel Mac <span aria-hidden="true">↓</span></a>
+          <a class="download secondary" href="https://github.com/afomera/fullbleed/releases/latest/download/FullBleed-x86_64.dmg" aria-label="Download FullBleed for Intel Mac">Intel Mac <span aria-hidden="true">↓</span></a>
+          <a class="download secondary" href="#linux">Linux <span aria-hidden="true">↓</span></a>
         </div>
-        <small>FullBleed <span data-version>v0.4.1</span> · macOS 15+</small>
+        <small>FullBleed <span data-version>v0.5.0</span> · macOS 15+ · Linux</small>
       </div>
     </div>
     <button class="art" id="cover" type="button" aria-label="Riffle the pages or drag and release the red dot. Press Space to launch it.">
@@ -239,7 +240,7 @@
       </article>
       <article>
         <h3><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18Z" fill="currentColor"/></svg>Day shift, night shift</h3>
-        <p>Pair GitHub Light with Tokyo Night and let macOS switch at sunset. <a href="themes/">Browse themes</a> or mix your own colors with live contrast checks.</p>
+        <p>Pair GitHub Light with Tokyo Night and follow your system appearance. <a href="themes/">Browse themes</a> or mix your own colors with live contrast checks.</p>
       </article>
       <article>
         <h3><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m6 9 3 3-3 3m6 0h5"/></svg>Bring your agent</h3>
@@ -249,10 +250,10 @@
   </section>
 
   <section class="wrap section footprint">
-    <div class="size-print"><span data-size="app">3.0 MB</span></div>
+    <div class="size-print"><span data-size="app">3.1 MB</span></div>
     <div>
       <h2>Smaller than my <em>headshot.</em></h2>
-      <p>One photo of me takes up 28.4 MB. FullBleed takes up <span data-size="app">3.0 MB</span> on Apple silicon and <span data-size="intel">3.5 MB</span> on Intel, including the syntax highlighter, themes, CLI, and MCP server.</p>
+      <p>One photo of me takes up 28.4 MB. FullBleed takes up <span data-size="app">3.1 MB</span> on Apple silicon and <span data-size="intel">3.6 MB</span> on Intel Macs, including the syntax highlighter, themes, CLI, and MCP server.</p>
     </div>
   </section>
 
@@ -260,29 +261,52 @@
     <h2>Good to <em>know.</em></h2>
     <div>
       <details><summary>Will it run on my Mac?</summary><p>FullBleed runs on Apple silicon and Intel Macs with macOS 15 or later. Choose <strong>Apple menu → About This Mac</strong>. If you see an Apple M-series chip, download the Apple silicon version. If you see an Intel processor, choose Intel Mac. Open the DMG and drag FullBleed into Applications.</p></details>
-      <details><summary>Can I open a folder of existing notes?</summary><p>Yes. Press <kbd>⇧⌘O</kbd> and choose a folder. Your files stay where they are, and removing a location from the sidebar leaves them intact. You can keep using Git, iCloud Drive, or another editor alongside FullBleed.</p></details>
-      <details><summary>Can I make it my default Markdown editor?</summary><p>Open <strong>Settings → General → Make Default</strong> and confirm the change in macOS. For a single file, use Finder’s <strong>Open With → FullBleed</strong>.</p></details>
+      <details><summary>Which Linux build should I download?</summary><p>Run <code>uname -m</code> in a terminal. Choose <strong>x86_64</strong> for Intel or AMD, or <strong>ARM64</strong> for aarch64. Use the <strong>.deb</strong> on Debian 13. On Fedora and other distributions, extract the <strong>.tar.gz</strong> and run <code>./install.sh</code> without sudo. Both builds require a Vulkan driver and run on X11 or Wayland. <a href="#linux">Linux downloads ↓</a></p></details>
+      <details><summary>Can I open a folder of existing notes?</summary><p>Yes. Press <kbd>⇧⌘O</kbd> on Mac or <kbd>Ctrl+Shift+O</kbd> on Linux and choose a folder. Your files stay where they are, and removing a location from the sidebar leaves them intact. You can keep using Git, iCloud Drive, or another editor alongside FullBleed.</p></details>
+      <details><summary>Can I make it my default Markdown editor?</summary><p>Open <strong>Settings → General → Make Default</strong> and confirm the change in macOS. On Linux, choose <strong>Settings → General → Use FullBleed for Markdown</strong>.</p></details>
       <details><summary>Does Visual change my file format?</summary><p>Source and Visual edit the same plain-text Markdown file. Switch between them with <kbd>⌘1</kbd> and <kbd>⌘4</kbd>. FullBleed remembers your view, and blank drafts start with just the editor.</p></details>
       <details><summary>Can I edit YAML front matter?</summary><p>Type <code>/properties</code> or <code>/frontmatter</code> on a blank line to add a YAML block or jump to the one you already have. In Visual, click <strong>Edit YAML</strong> to make changes, then <strong>Done</strong> to fold them back into the Properties summary.</p></details>
       <details><summary>How do I keep Markdown tables lined up?</summary><p>Click inside a table and choose <strong>Format → Format Table</strong>. To line up the columns whenever you leave a table, turn on <strong>Automatically align Markdown tables</strong> in <strong>Settings → Editor</strong>. Press <kbd>⌥Return</kbd> for a new line within a cell.</p></details>
       <details><summary>Will my GitHub README render the same way?</summary><p>FullBleed supports a subset of GitHub Flavored Markdown, including tables, task lists, strikethrough, and alerts. You can also use highlights, collapsible sections, Mermaid diagrams, and math. Complex Mermaid directives, custom TeX macros, and arbitrary HTML or CSS may render differently.</p></details>
       <details><summary>Can I put Preview on a second display?</summary><p>Press <kbd>⇧⌘P</kbd> to pop Preview into its own window. Close it to bring the panes back together. On one screen, drag the grip in Split to put Preview on any edge.</p></details>
-      <details><summary>Can my theme follow my Mac?</summary><p>Yes. Pick a <a href="themes/#families">theme family</a> to install both variants at once. To mix and match, choose <strong>System</strong> in <strong>Settings → Appearance</strong> and pick a different theme for each mode.</p></details>
+      <details><summary>Can my theme follow my system?</summary><p>Yes. Pick a <a href="themes/#families">theme family</a> to install both variants at once. To mix and match, choose <strong>System</strong> in <strong>Settings → Appearance</strong> and pick a different theme for each mode.</p></details>
       <details><summary>Can I send a draft to someone without FullBleed?</summary><p>Send the Markdown file itself, export HTML with <kbd>⇧⌘E</kbd>, or press <kbd>⌘P</kbd> and choose <strong>Save as PDF</strong> in the print dialog.</p></details>
       <details><summary>Can I write offline? What about tracking?</summary><p>Yes. Editing and preview work offline. FullBleed has no accounts, analytics, or usage reporting. Remote images load from their hosts by default. You can turn that off in <strong>Settings → General</strong>. <a href="privacy/">Read the app privacy policy ↗</a></p></details>
-      <details><summary>Can an agent read my unsaved work?</summary><p>Only if you enable local access. Read Only lets programs running under your Mac account see the active draft, including unsaved text. Read &amp; Edit also allows changes. A connected agent may send text to its provider. <a href="docs/#access">Review access levels ↗</a></p></details>
-      <details><summary>How is the app so small?</summary><p>FullBleed uses <a href="https://blood-lang.org/">Blood</a> for its interface, Markdown parser, and syntax highlighting. It uses macOS TextKit to edit and render text, so the app doesn’t need to bundle a browser.</p></details>
+      <details><summary>Can an agent read my unsaved work?</summary><p>Only if you enable local access. Read Only lets programs running under your user account see the active draft, including unsaved text. Read &amp; Edit also allows changes. A connected agent may send text to its provider. <a href="docs/#access">Review access levels ↗</a></p></details>
+      <details><summary>How is the app so small?</summary><p>FullBleed uses <a href="https://blood-lang.org/">Blood</a> for its interface, Markdown parser, and syntax highlighting. It uses TextKit on Mac and a native interface on Linux. Neither build bundles a browser.</p></details>
       <details><summary>Is that red dot a pinball?</summary><p>Pull the red dot on <a href="#cover">the cover</a> and let go. You can also focus the cover and press Space. The ball stays put if you have Reduce Motion turned on.</p></details>
     </div>
   </section>
   <section id="download" class="wrap section last">
-    <h2>Start a <em>draft.</em></h2>
     <div class="downloads">
-      <div class="actions">
-        <a class="download" href="https://github.com/afomera/fullbleed/releases/latest/download/FullBleed-arm64.dmg" aria-label="Download FullBleed for Apple silicon">Apple silicon <span aria-hidden="true">↓</span></a>
-        <a class="download intel" href="https://github.com/afomera/fullbleed/releases/latest/download/FullBleed-x86_64.dmg" aria-label="Download FullBleed for Intel Mac">Intel Mac <span aria-hidden="true">↓</span></a>
+      <h2>Start a <em>draft.</em></h2>
+      <small>FullBleed <span data-version>v0.5.0</span></small>
+    </div>
+    <div class="platforms">
+      <div class="platform">
+        <h3>Mac <small>macOS 15+</small></h3>
+        <div class="actions">
+          <a class="download" href="https://github.com/afomera/fullbleed/releases/latest/download/FullBleed-arm64.dmg" aria-label="Download FullBleed for Apple silicon">Apple silicon <span aria-hidden="true">↓</span></a>
+          <a class="download secondary" href="https://github.com/afomera/fullbleed/releases/latest/download/FullBleed-x86_64.dmg" aria-label="Download FullBleed for Intel Mac">Intel Mac <span aria-hidden="true">↓</span></a>
+        </div>
       </div>
-      <small>FullBleed <span data-version>v0.4.1</span> · macOS 15+</small>
+      <div id="linux" tabindex="-1">
+        <div class="platform">
+          <h3>Linux <small>Debian 13 · .deb</small></h3>
+          <div class="actions">
+            <a class="download" href="https://github.com/afomera/fullbleed/releases/download/v0.5.0/FullBleed-0.5.0-linux-x86_64.deb" aria-label="Download Linux x86_64 Debian package">x86_64 <span aria-hidden="true">↓</span></a>
+            <a class="download secondary" href="https://github.com/afomera/fullbleed/releases/download/v0.5.0/FullBleed-0.5.0-linux-arm64.deb" aria-label="Download Linux ARM64 Debian package">ARM64 <span aria-hidden="true">↓</span></a>
+          </div>
+        </div>
+        <div class="platform">
+          <h3>Linux <small>Archive · .tar.gz</small></h3>
+          <div class="actions">
+            <a class="download" href="https://github.com/afomera/fullbleed/releases/download/v0.5.0/FullBleed-0.5.0-linux-x86_64.tar.gz" aria-label="Download Linux x86_64 archive">x86_64 <span aria-hidden="true">↓</span></a>
+            <a class="download secondary" href="https://github.com/afomera/fullbleed/releases/download/v0.5.0/FullBleed-0.5.0-linux-arm64.tar.gz" aria-label="Download Linux ARM64 archive">ARM64 <span aria-hidden="true">↓</span></a>
+          </div>
+        </div>
+        <small><span>Wayland or X11 · Vulkan required</span><a href="https://github.com/afomera/fullbleed/blob/v0.5.0/linux/README.md">Linux setup guide ↗</a></small>
+      </div>
     </div>
   </section>
 </main>

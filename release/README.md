@@ -44,7 +44,8 @@ Run `make build-dist` to test the distribution binary with ad hoc signing at `.b
 2. To review the layout, run `make dmg`. Open the resulting ad hoc preview under `.build/preview.*`, then eject it. Finder may prompt for automation access. Layout coordinates are in `release/dmg.sh`. The checked-in TIFF contains 1× and 2× representations. To refresh the artwork after editing the cover or `release/installer.html`, install Chrome, run `npm ci --prefix launch`, then `make dmg-art`.
 3. Run `make release` for Apple silicon. For Intel, run `make smoke-intel` under Rosetta, then `make sign-intel` and `make notarize-intel`. Both releases use Hardened Runtime and a secure timestamp. Each app and its disk image are signed, submitted to Apple, stapled, and checked with Gatekeeper. Run `make notarize` or `make notarize-intel` to resume a pending submission. After resuming Apple silicon, run `make download` to stage it.
 4. Verify both mounted installers and review the website. Staging copies each versioned DMG and checksum into `site/downloads/` and updates the corresponding installed size on the homepage. Check the [launch film](../launch/README.md) size card when the installed size changes.
-5. Commit the source changes and both versioned checksum files before pushing. The DMGs stay out of Git. Upload both filenames from each folder and their matching `.sha256` files to the same GitHub release.
+5. Run `make linux-package` on both Linux architectures as described above. Copy the four versioned Linux `.sha256` files into `site/downloads/`. Staging the Mac release also updates the homepage’s versioned Linux links and setup guide URL.
+6. Run `make site` and commit the source changes and all six versioned checksums. Keep the installers out of Git. Upload both Mac filenames from each folder below, the four Linux packages, and all matching `.sha256` files to the same GitHub release.
 
 | Folder under `.build/release/` | Versioned installer | Stable download |
 | --- | --- | --- |
@@ -52,6 +53,8 @@ Run `make build-dist` to test the distribution binary with ad hoc signing at `.b
 | `<version>-<build>-x86_64/` | `FullBleed-<version>-x86_64.dmg` | `FullBleed-x86_64.dmg` |
 
 The stable downloads are identical copies of their respective installers. Both are required for the homepage’s GitHub latest links. Mark the release as latest before deploying.
+
+Linux links use the tagged release and the filenames `FullBleed-<version>-linux-<arch>.deb` and `FullBleed-<version>-linux-<arch>.tar.gz`. Deployment checks the live downloads against the committed checksums before uploading the site.
 
 ## Deploy the website
 
